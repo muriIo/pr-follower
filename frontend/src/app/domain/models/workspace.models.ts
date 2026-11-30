@@ -126,6 +126,11 @@ export interface PullRequestItem {
   readonly analysisRetryable?: boolean;
   readonly ci: CiState;
   readonly ciText: I18nText;
+  /**
+   * The repository is known to run CI (a PR of it reported a check): with no check yet, this PR's CI
+   * has not started, so approving and merging wait for it.
+   */
+  readonly repoRunsCi?: boolean;
   readonly owners: OwnersState;
   readonly ownersText: I18nText;
   readonly merge?: MergeState;

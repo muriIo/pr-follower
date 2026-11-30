@@ -1,0 +1,14 @@
+@if (notes().blocked) {
+  <p [class]="notes().blockedCls">{{ notes().blockedText }}</p>
+}
+@if (notes().showSkipCiWait) {
+  <button type="button" class="pf-btn pf-btn-sm" [attr.title]="notes().skipCiWaitTip" (click)="skipCiWait.emit()">
+    {{ notes().skipCiWaitLabel }}
+  </button>
+}
+@if (notes().mergeNote) {
+  <p class="pf-note">{{ notes().mergeNote }}</p>
+}
+@if (notes().ownNote) {
+  <p class="pf-note">{{ notes().ownNote }}</p>
+}

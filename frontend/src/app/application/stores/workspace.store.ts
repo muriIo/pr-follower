@@ -3,6 +3,7 @@ import {
   ActionRequestOptions,
   LIVE_EVENT_GATEWAY,
   PULL_REQUEST_GATEWAY,
+  ReviewActionChoice,
 } from '../../domain/gateways/workspace.gateways';
 import {
   BlastFileItem,
@@ -37,7 +38,7 @@ import { NotificationStore } from './notification.store';
 const SYNC_POLL_MS = 1000;
 
 /** Failures after which GitHub's state may differ from ours: the workspace is read again (ADR-0013). */
-const REREAD_AFTER: ReadonlySet<string> = new Set(['outcome_unknown', 'conflict', 'checks_running', 'not_found']);
+const REREAD_AFTER: ReadonlySet<string> = new Set(['outcome_unknown', 'conflict', 'checks_running', 'checks_expected', 'not_found']);
 
 /** Waits, or rejects with an AbortError the moment the signal aborts. */
 function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
@@ -310,6 +311,10 @@ export interface DrawerViewModel {
    * GitHub's branch-protection warning, or a state GitHub has not computed yet; or ''.
    */
   readonly mergeNote: string;
+  /** The PR waits for its repository's CI to start: offer to act without waiting (the CI is down). */
+  readonly showSkipCiWait: boolean;
+  readonly skipCiWaitLabel: string;
+  readonly skipCiWaitTip: string;
   readonly showApprove: boolean;
   /** 'true' while checks are still running: approving waits for them. */
   readonly approveDis: string;
@@ -351,6 +356,12 @@ export class WorkspaceStore {
   readonly prs = signal<readonly PullRequestItem[]>([]);
   readonly view = signal<PerspectiveView>('seats');
   readonly selectedPrId = signal<number | null>(null);
+  /**
+   * The PR the user chose to approve or merge without waiting for its CI to start (the CI is down):
+   * only the PR on screen, only while its drawer stays open. It never changes what the repository
+   * is known for, and nothing keeps it.
+   */
+  private readonly ciWaitSkipped = signal<number | null>(null);
   readonly closingDrawer = signal(false);
   readonly drawerWidth = signal(this.loadInitialDrawerWidth());
   readonly isResizingDrawer = signal(false);
@@ -898,7 +909,10 @@ export class WorkspaceStore {
       none: 'pf-dot',
       unknown: 'pf-dot',
     }[pr.owners];
-    const ciText = ci.ci === 'none' ? this.locale.translate('drawer.ci.none') : this.locale.text(ci.ciText);
+    const ciText =
+      ci.ci === 'none'
+        ? this.locale.translate(pr.repoRunsCi ? 'drawer.ci.expected' : 'drawer.ci.none')
+        : this.locale.text(ci.ciText);
     const ownersText =
       pr.owners === 'none'
         ? this.locale.translate('drawer.codeowners.none')
@@ -908,7 +922,10 @@ export class WorkspaceStore {
 
     // Only GitHub decides what blocks a merge (mergeable_state: conflicts, out of date, draft). Branch
     // protection and a state not computed yet only warn (MERGE_HINT_KEYS); CI and CODEOWNERS are signals.
-    const runningText = this.checksRunning(pr) ? this.t('drawer.checksRunning') : '';
+    const awaitingCi = this.awaitsCi(pr);
+    const ciWaitSkipped = this.ciWaitSkipped() === pr.id && this.repoAwaitsCi(pr);
+    // Checks running, or a CI that has not started yet: neither approving nor merging waits for nothing.
+    const runningText = this.checksRunning(pr) ? this.t('drawer.checksRunning') : awaitingCi ? this.t('drawer.ciExpected') : '';
     const blockedText = (pr.merge && MERGE_BLOCKER_KEYS[pr.merge] ? this.locale.translate(MERGE_BLOCKER_KEYS[pr.merge]!) : '') || runningText;
     const cooldown = this.mergeCooldownSeconds(pr.id);
     const cooldownText = cooldown > 0 ? this.t('drawer.mergeCooldown', { seconds: cooldown }) : '';
@@ -985,7 +1002,10 @@ export class WorkspaceStore {
       blocked: Boolean(blockedText),
       blockedCls: 'pf-blocked',
       blockedText,
-      mergeNote: blockedText ? '' : cooldownText || (hintKey ? this.t(hintKey) : ''),
+      mergeNote: blockedText ? '' : cooldownText || (ciWaitSkipped ? this.t('drawer.ciWaitSkipped') : '') || (hintKey ? this.t(hintKey) : ''),
+      showSkipCiWait: awaitingCi && !merged,
+      skipCiWaitLabel: this.t('drawer.skipCiWait'),
+      skipCiWaitTip: this.t('drawer.skipCiWaitTip'),
       showAnalyze: pr.dep === true && pr.verdict === null && Boolean(pr.pkg) && (!pr.analysisFailed || pr.analysisRetryable === true),
       analyzeLabel: this.t(pr.analysisFailed ? 'drawer.analyzeRetry' : 'drawer.analyze'),
       silenceCiDis: this.canSilenceUntilCi(pr) ? 'false' : 'true',
@@ -1032,6 +1052,7 @@ export class WorkspaceStore {
     this.notifications.close(); // one side panel at a time
     this.closingDrawer.set(false);
     this.selectedPrId.set(prId);
+    this.ciWaitSkipped.set(null); // the choice not to wait was for the drawer that was open
     this.selectedTreeNode.set(null);
     this.blastOpenMap.set({ 0: true });
     this.blastShowAll.set(false);
@@ -1074,6 +1095,7 @@ export class WorkspaceStore {
     this.filesLoad = null;
     this.changedFiles.set(null);
     this.selectedPrId.set(null);
+    this.ciWaitSkipped.set(null);
     this.closingDrawer.set(false);
     this.isResizingDrawer.set(false);
   }
@@ -1229,6 +1251,34 @@ export class WorkspaceStore {
     return this.effectiveCi(pr).ci === 'run';
   }
 
+  /**
+   * The PR's repository runs CI and none of this PR's checks reported yet: its CI has not started
+   * (a Jenkins job not queued yet), so there is nothing to approve or merge on.
+   */
+  private repoAwaitsCi(pr: PullRequestItem): boolean {
+    return Boolean(pr.repoRunsCi) && this.effectiveCi(pr).ci === 'none';
+  }
+
+  /** The PR waits for its CI to start, unless the user chose not to wait for it on this drawer. */
+  private awaitsCi(pr: PullRequestItem): boolean {
+    return this.repoAwaitsCi(pr) && this.ciWaitSkipped() !== pr.id;
+  }
+
+  /** What the user chose for this PR's approve or merge, sent with the request. */
+  private reviewChoice(pr: PullRequestItem): ReviewActionChoice | undefined {
+    return this.ciWaitSkipped() === pr.id && this.repoAwaitsCi(pr) ? { withoutWaitingForCi: true } : undefined;
+  }
+
+  /**
+   * Lets the user approve or merge the PR on screen without waiting for its CI to start (the CI is
+   * down). For that PR, while its drawer is open; the server checks running checks all the same.
+   */
+  skipCiWait(prId: number): void {
+    if (this.selectedPrId() === prId) {
+      this.ciWaitSkipped.set(prId);
+    }
+  }
+
   /** Silencing until CI passes only makes sense while CI can still pass: it is running or failing. */
   private canSilenceUntilCi(pr: PullRequestItem): boolean {
     const ci = this.effectiveCi(pr).ci;
@@ -1286,7 +1336,10 @@ export class WorkspaceStore {
             if (this.checksRunning(pr)) {
               throw new ActionError('checks_running');
             }
-            await this.prGateway?.approvePullRequest(prId, opts);
+            if (this.awaitsCi(pr)) {
+              throw new ActionError('checks_expected');
+            }
+            await this.prGateway?.approvePullRequest(prId, opts, this.reviewChoice(pr));
           },
         },
       ],
@@ -1312,7 +1365,10 @@ export class WorkspaceStore {
             if (this.checksRunning(pr)) {
               throw new ActionError('checks_running');
             }
-            const res = await this.prGateway?.mergePullRequest(prId, opts);
+            if (this.awaitsCi(pr)) {
+              throw new ActionError('checks_expected');
+            }
+            const res = await this.prGateway?.mergePullRequest(prId, opts, this.reviewChoice(pr));
             if (res?.sha) {
               mergedSha = res.sha;
             }
