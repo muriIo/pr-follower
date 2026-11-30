@@ -4,7 +4,7 @@ From **v0.2.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 
 ## Before you start
 
-- **This release migrates the database on start** (`00013_notifications.sql`: the `notifications`, `notification_settings`, `notification_watches`, `notification_baselines` and `log_positions` tables). Take a backup before upgrading: going back to an earlier version afterwards needs it.
+- **This release migrates the database on start** (`00013_notifications.sql`: the `notifications`, `notification_settings`, `notification_watches`, `notification_baselines` and `log_positions` tables; `00014_repository_ci_presence.sql`: a `ci_presence` column on `repositories`, filled from the checks already stored). Take a backup before upgrading: going back to an earlier version afterwards needs it.
 
 ## Required steps
 
@@ -22,10 +22,12 @@ From **v0.2.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 - **A notification center.** A bell in the sidebar opens the user's notifications: a PR entering "Minha Vez", a Dependabot analysis that came out Alto Risco, and changes to PRs the user acted on (merged or closed by someone else, approval dismissed, CI red after the approval). With the browser's permission, the panel shows a system notification when it is not on screen; browsers allow that only for a panel served over HTTPS (or `localhost`). Nothing is configured: one API replica at a time creates them (a Postgres advisory lock), and every replica delivers them to its own open panels.
 - **The notification center starts empty.** The upgrade notifies nobody about anything that happened before it, and a repository is recorded silently the first time the notifier sees it for a user.
 - **Notifications are kept 30 days.** Every replica deletes older ones hourly.
+- **A PR whose CI has not started yet can no longer be approved or merged by accident.** Each repository remembers whether it runs CI, learned from its PRs; the upgrade fills it in from the checks already stored. In a repository with CI, a PR that no check (or commit status) reported on yet is blocked in the drawer and refused by the API (409 `checks_expected`) until its CI reports. If the CI is down, "Liberar ações sem esperar o CI" in the drawer lets that one PR through; running checks still block. The timeline shows when a repository is found to run CI, or to run none (a PR merged without any check).
 
 ## Check that it worked
 
 - Sign in, open the bell in the sidebar, and open "Configurações": the browser permission state shows.
+- In a repository whose PRs run CI, open a new PR and open it in the panel before its first check reports: approve and merge are disabled with "o CI deste PR ainda não começou", and enabled once a check reports.
 - Ask a teammate to request your review on a PR (or push to one you approved) in a repository you follow: within a few seconds it appears in the center, and as a system notification if the panel is in another tab.
 
 ## Roll back

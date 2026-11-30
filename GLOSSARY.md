@@ -24,6 +24,10 @@ _Avoid_: Followed PR, watched PR, subscribed PR
 One user passing a PR they are expected to review to a teammate, with an optional note.
 _Avoid_: Reassign, delegate, transfer
 
+**CI memory**:
+What a repository is known for about CI, learned from its PRs: it runs CI (a PR reported a check), it runs none (a PR was merged without any), or nothing learned yet. A PR with no check yet in a repository that runs CI is waiting for its CI to start, not a PR without CI.
+_Avoid_: CI config, CI setting (nothing is configured)
+
 ## Notifications
 
 **Notification**:
