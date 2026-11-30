@@ -13,6 +13,7 @@ var errorKinds = []struct {
 	err  error
 }{
 	{"checks_running", ErrChecksRunning},
+	{"checks_expected", ErrChecksExpected},
 	{"github_token_expired", ErrGitHubTokenExpired},
 	{"rate_limited", ErrRateLimited},
 	{"sync_interrupted", ErrSyncInterrupted},

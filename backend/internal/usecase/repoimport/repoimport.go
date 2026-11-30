@@ -32,6 +32,7 @@ type UseCase struct {
 	files    port.ChangedFilesSyncer
 	reviews  port.ReviewStore
 	analysis port.AnalysisScheduler
+	ciMemory port.CIMemoryStore
 	nowFunc  func() time.Time
 }
 
@@ -41,6 +42,12 @@ type Option func(*UseCase)
 // WithAnalysisScheduler has the import schedule the analysis of the open Dependabot PRs it finds.
 func WithAnalysisScheduler(s port.AnalysisScheduler) Option {
 	return func(uc *UseCase) { uc.analysis = s }
+}
+
+// WithCIMemory has the checks the import reads teach each repository that it runs CI
+// (entity.LearnCIPresence), so its next PR waits for CI from the start.
+func WithCIMemory(store port.CIMemoryStore) Option {
+	return func(uc *UseCase) { uc.ciMemory = store }
 }
 
 // NewUseCase wires the import. files (optional) reads each open PR's changed files, so the
@@ -402,7 +409,25 @@ func (uc *UseCase) recordCheckRuns(ctx context.Context, token string, repo *enti
 	if err != nil {
 		return "", err
 	}
-	return entity.DeriveCIStatus(known), nil
+	ci := entity.DeriveCIStatus(known)
+	if err := uc.learnCI(ctx, repo, ci); err != nil {
+		return "", err
+	}
+	return ci, nil
+}
+
+// learnCI records what an open PR's CI teaches about its repository. It is silent: an import or a
+// sync reloads the workspace when it is done, and announcing it would flood the timeline.
+func (uc *UseCase) learnCI(ctx context.Context, repo *entity.Repository, ci entity.CIStatus) error {
+	presence, learns := entity.LearnCIPresence(ci, false)
+	if uc.ciMemory == nil || !learns || presence == repo.CIPresence {
+		return nil
+	}
+	if _, err := uc.ciMemory.RecordCIPresence(ctx, repo.ID, presence); err != nil {
+		return err
+	}
+	repo.CIPresence = presence
+	return nil
 }
 
 // loadCodeowners reads the repository's CODEOWNERS with the user's token. ok is false when

@@ -19,6 +19,7 @@ func TestErrorKind_RoundTripKeepsWhatCallersCheck(t *testing.T) {
 		fmt.Errorf("read acme/web: %w", entity.ErrForbidden),
 		entity.ErrNotFound,
 		entity.ErrChecksRunning,
+		entity.ErrChecksExpected,
 		entity.ErrOutcomeUnknown,
 		entity.ErrSyncInterrupted,
 		fmt.Errorf("read acme/web: %w", entity.ErrGitHubUnavailable),
@@ -30,7 +31,7 @@ func TestErrorKind_RoundTripKeepsWhatCallersCheck(t *testing.T) {
 
 		for _, sentinel := range []error{
 			entity.ErrGitHubTokenExpired, entity.ErrUnauthorized, entity.ErrForbidden, entity.ErrNotFound,
-			entity.ErrConflict, entity.ErrChecksRunning, entity.ErrOutcomeUnknown, entity.ErrRateLimited,
+			entity.ErrConflict, entity.ErrChecksRunning, entity.ErrChecksExpected, entity.ErrOutcomeUnknown, entity.ErrRateLimited,
 			entity.ErrSyncInterrupted, entity.ErrGitHubUnavailable, context.DeadlineExceeded,
 		} {
 			if errors.Is(original, sentinel) != errors.Is(restored, sentinel) {

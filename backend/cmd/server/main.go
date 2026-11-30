@@ -90,8 +90,9 @@ func main() {
 	// when the app credentials are set; without them PRs stay "not analysed".
 	var analyzeUC *dependabot.AnalyzeUseCase
 	// A pull_request delivery older than the newest applied is dropped (ADR-0011).
-	ingestOpts := []webhook.IngestOption{webhook.WithDeliveryOrdering(prRepo)}
-	var importOpts []repoimport.Option
+	// The PRs' CI teaches each repository whether it runs CI, so a PR whose CI has not started waits.
+	ingestOpts := []webhook.IngestOption{webhook.WithDeliveryOrdering(prRepo), webhook.WithCIMemory(repoRepo)}
+	importOpts := []repoimport.Option{repoimport.WithCIMemory(repoRepo)}
 	if installations != nil {
 		analyzeUC = dependabot.NewAnalyzeUseCase(
 			prRepo,

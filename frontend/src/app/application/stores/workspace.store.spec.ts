@@ -1053,7 +1053,7 @@ describe('WorkspaceStore acting on GitHub as the user', () => {
     ]);
 
     await store.approvePr(71);
-    expect(gateway.approvePullRequest).toHaveBeenCalledWith(71, expect.anything());
+    expect(gateway.approvePullRequest).toHaveBeenCalledWith(71, expect.anything(), undefined);
     expect(store.approvedMap()[71]).toBe(true);
     expect(store.approvedMap()[70]).toBeUndefined();
 
@@ -1338,6 +1338,77 @@ describe('WorkspaceStore keeps the drawer true to its PR', () => {
 
     await store.approvePr(2);
     expect(gateway.approvePullRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the CI of a repository known to run it, before any check of the PR reported, and says why', async () => {
+    const { store, gateway, t } = setup();
+    store.prs.set([
+      prOf(1, 11, { ci: 'none', repoRunsCi: true }), // Jenkins has not queued it yet
+      prOf(2, 12, { ci: 'none' }), // a repository without CI, or not learned yet
+      prOf(3, 13, { ci: 'ok', repoRunsCi: true }), // its CI reported: judged by it
+    ]);
+    const view = (id: number) => {
+      store.openPr(id);
+      const d = store.drawer()!;
+      return { approve: d.approveDis, merge: d.mergeDis, text: d.blockedText, skip: d.showSkipCiWait };
+    };
+
+    expect(view(1)).toEqual({ approve: 'true', merge: 'true', text: t('drawer.ciExpected'), skip: true });
+    expect(store.drawer()!.signals.find((sig) => sig.k === 'CI')!.v).toBe(t('drawer.ci.expected'));
+    for (const id of [2, 3]) {
+      expect(view(id)).toMatchObject({ approve: 'false', merge: 'false', text: '', skip: false });
+    }
+
+    // A keyboard can still reach a disabled button: the store refuses and nothing is sent.
+    store.openPr(1);
+    await store.approvePr(1);
+    expect(gateway.approvePullRequest).not.toHaveBeenCalled();
+    expect(store.drawer()!.act.note).toBe(t('actions.error.checks_expected'));
+  });
+
+  it('lets the user act once without waiting for CI, for that PR while its drawer is open, never for the repository', async () => {
+    const { store, gateway, t } = setup();
+    store.prs.set([
+      prOf(1, 11, { ci: 'none', repoRunsCi: true }),
+      prOf(2, 12, { ci: 'none', repoRunsCi: true }),
+      prOf(3, 13, { ci: 'none', repoRunsCi: true }),
+    ]);
+
+    store.openPr(1);
+    store.skipCiWait(1);
+    const d = store.drawer()!;
+    expect(d).toMatchObject({ approveDis: 'false', mergeDis: 'false', blockedText: '', showSkipCiWait: false });
+    expect(d.mergeNote).toBe(t('drawer.ciWaitSkipped'));
+
+    await store.approvePr(1);
+    expect(gateway.approvePullRequest).toHaveBeenCalledWith(1, expect.anything(), { withoutWaitingForCi: true });
+    await store.mergePr(1);
+    expect(gateway.mergePullRequest).toHaveBeenCalledWith(1, expect.anything(), { withoutWaitingForCi: true });
+
+    // Another PR of the same repository still waits: the choice was for PR 1 only.
+    store.openPr(2);
+    expect(store.drawer()!.mergeDis).toBe('true');
+
+    // Opening a PR again starts over: the choice lasted while its drawer was open.
+    store.openPr(3);
+    store.skipCiWait(3);
+    store.openPr(2);
+    store.openPr(3);
+    expect(store.drawer()!).toMatchObject({ showSkipCiWait: true, mergeDis: 'true' });
+    store.skipCiWait(3);
+    store.closeDrawer();
+    store.openPr(3);
+    expect(store.drawer()!.mergeDis).toBe('true');
+    store.skipCiWait(2); // only the PR on screen can be unlocked
+    expect(store.drawer()!.mergeDis).toBe('true');
+  });
+
+  it('sends no choice for an ordinary approve or merge', async () => {
+    const { store, gateway } = setup();
+    store.prs.set([prOf(1, 11, { ci: 'ok' })]);
+    store.openPr(1);
+    await store.approvePr(1);
+    expect(gateway.approvePullRequest).toHaveBeenCalledWith(1, expect.anything(), undefined);
   });
 
   it('explains a "checks running" answer from the server, for checks that started after the screen was drawn', async () => {

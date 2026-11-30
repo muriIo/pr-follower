@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -846,5 +847,88 @@ func TestPullRequestRepository_GitHubVersionOnlyMovesForward(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The CI memory is written only by RecordCIPresence, which reports whether it changed (so a
+// redelivery or another replica announces nothing), and every read carries it. An Upsert of the
+// repository (an import, a CODEOWNERS refresh with a copy read earlier) never erases it.
+func TestRepositoryRepository_CIPresenceIsRecordedOnlyWhenItChanges(t *testing.T) {
+	t.Parallel()
+	db := openInMemoryTestDB(t)
+	ctx := context.Background()
+	repos := persistence.NewRepositoryRepository(db)
+	users := persistence.NewUserRepository(db, testCipher(t))
+
+	repo := &entity.Repository{GitHubRepoID: 1, Owner: "acme", Name: "web", FullName: "acme/web", DefaultBranch: "main"}
+	if err := repos.Upsert(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := repos.GetByID(ctx, repo.ID); got.CIPresence != entity.CIPresenceUnknown {
+		t.Fatalf("a new repository has learned nothing, got %q", got.CIPresence)
+	}
+
+	if changed, err := repos.RecordCIPresence(ctx, repo.ID, entity.CIPresencePresent); err != nil || !changed {
+		t.Fatalf("first record: changed=%v err=%v", changed, err)
+	}
+	if changed, err := repos.RecordCIPresence(ctx, repo.ID, entity.CIPresencePresent); err != nil || changed {
+		t.Fatalf("recording what is known changes nothing: changed=%v err=%v", changed, err)
+	}
+
+	stale := *repo // read before the CI was learned
+	stale.DefaultBranch = "trunk"
+	if err := repos.Upsert(ctx, &stale); err != nil {
+		t.Fatal(err)
+	}
+	if stale.CIPresence != entity.CIPresencePresent {
+		t.Fatalf("Upsert returns the stored memory, got %q", stale.CIPresence)
+	}
+
+	user := &entity.User{GitHubID: 5, Login: "bia"}
+	_ = users.Upsert(ctx, user)
+	_ = repos.SetUserFollow(ctx, user.ID, repo.ID, true)
+	for name, read := range map[string]func() (entity.CIPresence, error){
+		"GetByID": func() (entity.CIPresence, error) {
+			r, err := repos.GetByID(ctx, repo.ID)
+			if err != nil {
+				return "", err
+			}
+			return r.CIPresence, nil
+		},
+		"GetByGitHubRepoID": func() (entity.CIPresence, error) {
+			r, err := repos.GetByGitHubRepoID(ctx, 1)
+			if err != nil {
+				return "", err
+			}
+			return r.CIPresence, nil
+		},
+		"ListFollowedByUser": func() (entity.CIPresence, error) {
+			rs, err := repos.ListFollowedByUser(ctx, user.ID)
+			if err != nil || len(rs) != 1 {
+				return "", fmt.Errorf("%d repositories, %w", len(rs), err)
+			}
+			return rs[0].CIPresence, nil
+		},
+		"ListByInstallation": func() (entity.CIPresence, error) {
+			rs, err := repos.ListByInstallation(ctx, 0)
+			if err != nil || len(rs) != 1 {
+				return "", fmt.Errorf("%d repositories, %w", len(rs), err)
+			}
+			return rs[0].CIPresence, nil
+		},
+	} {
+		if got, err := read(); err != nil || got != entity.CIPresencePresent {
+			t.Errorf("%s: presence = %q, err = %v (an Upsert must keep it)", name, got, err)
+		}
+	}
+
+	if changed, err := repos.RecordCIPresence(ctx, repo.ID, entity.CIPresenceAbsent); err != nil || !changed {
+		t.Fatalf("learning the opposite changes it: changed=%v err=%v", changed, err)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := repos.RecordCIPresence(canceled, repo.ID, entity.CIPresencePresent); err == nil {
+		t.Error("RecordCIPresence: expected cancellation error")
 	}
 }

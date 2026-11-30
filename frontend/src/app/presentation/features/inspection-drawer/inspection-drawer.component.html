@@ -103,15 +103,7 @@
 
   <footer class="pf-drawer-foot" aria-live="polite">
     @if (drawer().showIdle) {
-      @if (drawer().blocked) {
-        <p [class]="drawer().blockedCls">{{ drawer().blockedText }}</p>
-      }
-      @if (drawer().mergeNote) {
-        <p class="pf-note">{{ drawer().mergeNote }}</p>
-      }
-      @if (drawer().ownNote) {
-        <p class="pf-note">{{ drawer().ownNote }}</p>
-      }
+      <app-drawer-action-notes [notes]="drawer()" (skipCiWait)="store.skipCiWait(drawer().id)" />
       <div class="pf-actions">
         @if (drawer().showApprove) {
           <button

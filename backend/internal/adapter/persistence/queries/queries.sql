@@ -36,20 +36,20 @@ ON CONFLICT (github_repo_id) DO UPDATE SET
     default_branch = EXCLUDED.default_branch,
     codeowners_json = EXCLUDED.codeowners_json,
     updated_at = CURRENT_TIMESTAMP
-RETURNING id, github_repo_id, installation_id, owner, name, full_name, default_branch, codeowners_json, created_at, updated_at, access, codeowners_status;
+RETURNING id, github_repo_id, installation_id, owner, name, full_name, default_branch, codeowners_json, created_at, updated_at, access, codeowners_status, ci_presence;
 
 -- name: GetRepositoryByID :one
-SELECT id, github_repo_id, installation_id, owner, name, full_name, default_branch, codeowners_json, created_at, updated_at, access, codeowners_status
+SELECT id, github_repo_id, installation_id, owner, name, full_name, default_branch, codeowners_json, created_at, updated_at, access, codeowners_status, ci_presence
 FROM repositories
 WHERE id = $1;
 
 -- name: GetRepositoryByGitHubRepoID :one
-SELECT id, github_repo_id, installation_id, owner, name, full_name, default_branch, codeowners_json, created_at, updated_at, access, codeowners_status
+SELECT id, github_repo_id, installation_id, owner, name, full_name, default_branch, codeowners_json, created_at, updated_at, access, codeowners_status, ci_presence
 FROM repositories
 WHERE github_repo_id = $1;
 
 -- name: ListFollowedRepositoriesByUser :many
-SELECT r.id, r.github_repo_id, r.installation_id, r.owner, r.name, r.full_name, r.default_branch, r.codeowners_json, r.created_at, r.updated_at, r.access, r.codeowners_status
+SELECT r.id, r.github_repo_id, r.installation_id, r.owner, r.name, r.full_name, r.default_branch, r.codeowners_json, r.created_at, r.updated_at, r.access, r.codeowners_status, r.ci_presence
 FROM repositories r
 JOIN user_repo_follows urf ON urf.repository_id = r.id
 WHERE urf.user_id = $1
@@ -183,10 +183,16 @@ DELETE FROM sessions
 WHERE expires_at <= $1;
 
 -- name: ListRepositoriesByInstallation :many
-SELECT id, github_repo_id, installation_id, owner, name, full_name, default_branch, codeowners_json, created_at, updated_at, access, codeowners_status
+SELECT id, github_repo_id, installation_id, owner, name, full_name, default_branch, codeowners_json, created_at, updated_at, access, codeowners_status, ci_presence
 FROM repositories
 WHERE installation_id = $1
 ORDER BY full_name ASC;
+
+-- name: RecordRepositoryCIPresence :execrows
+-- Writes only a change, so the caller knows whether it learned something new (ADR-0011).
+UPDATE repositories
+SET ci_presence = $2, updated_at = CURRENT_TIMESTAMP
+WHERE id = $1 AND ci_presence <> $2;
 
 -- name: UpdateRepositoryAccess :exec
 UPDATE repositories

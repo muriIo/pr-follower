@@ -166,11 +166,12 @@ func (h *Handler) ApprovePR(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Body string `json:"body"`
+		Body                string `json:"body"`
+		WithoutWaitingForCI bool   `json:"without_waiting_for_ci"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
-	if err := h.deps.ActionUC.ApprovePR(ctx, currentUserID(r), prID, req.Body); err != nil {
+	if err := h.deps.ActionUC.ApprovePR(ctx, currentUserID(r), prID, req.Body, ciWait(req.WithoutWaitingForCI)...); err != nil {
 		writeDomainError(w, err)
 		return
 	}
@@ -188,15 +189,25 @@ func (h *Handler) MergePR(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Method string `json:"method"`
+		Method              string `json:"method"`
+		WithoutWaitingForCI bool   `json:"without_waiting_for_ci"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
-	if err := h.deps.ActionUC.MergePR(ctx, currentUserID(r), prID, req.Method); err != nil {
+	if err := h.deps.ActionUC.MergePR(ctx, currentUserID(r), prID, req.Method, ciWait(req.WithoutWaitingForCI)...); err != nil {
 		writeDomainError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pr_id": prID})
+}
+
+// ciWait turns the request's "without_waiting_for_ci" into the action's option: the user chose to act on
+// a PR whose repository runs CI before any check of it reported (the CI is down, say).
+func ciWait(withoutWaiting bool) []action.Option {
+	if withoutWaiting {
+		return []action.Option{action.WithoutWaitingForCI()}
+	}
+	return nil
 }
 
 func (h *Handler) BatchMergePRs(w http.ResponseWriter, r *http.Request) {
@@ -607,6 +618,8 @@ func statusAndCode(err error) (int, string) {
 		status, code = http.StatusServiceUnavailable, "sync_interrupted"
 	case errors.Is(err, entity.ErrChecksRunning):
 		status, code = http.StatusConflict, "checks_running"
+	case errors.Is(err, entity.ErrChecksExpected):
+		status, code = http.StatusConflict, "checks_expected"
 	case errors.Is(err, entity.ErrOwnPullRequest):
 		status, code = http.StatusUnprocessableEntity, "own_pull_request"
 	case errors.Is(err, entity.ErrOutcomeUnknown):

@@ -222,6 +222,7 @@ func (r *RepositoryRepository) Upsert(ctx context.Context, repo *entity.Reposito
 	}
 	repo.ID = uint64(row.ID)
 	repo.Access = entity.RepositoryAccess(row.Access)
+	repo.CIPresence = entity.CIPresence(row.CiPresence) // never written here: RecordCIPresence owns it
 	repo.CreatedAt = row.CreatedAt
 	repo.UpdatedAt = row.UpdatedAt
 	return nil
@@ -251,6 +252,22 @@ func (r *RepositoryRepository) IsFollowing(ctx context.Context, userID, reposito
 	n, err := r.q.CountUserRepositoryFollow(ctx, sqlcgen.CountUserRepositoryFollowParams{
 		UserID:       int64(userID),
 		RepositoryID: int64(repositoryID),
+	})
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// RecordCIPresence stores what the repository's PRs taught about its CI and reports whether it
+// changed. The write is conditional, so replicas learning the same thing at once announce it once.
+func (r *RepositoryRepository) RecordCIPresence(ctx context.Context, repositoryID uint64, presence entity.CIPresence) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, context.Cause(ctx)
+	}
+	n, err := r.q.RecordRepositoryCIPresence(ctx, sqlcgen.RecordRepositoryCIPresenceParams{
+		ID:         int64(repositoryID),
+		CiPresence: string(presence),
 	})
 	if err != nil {
 		return false, err
@@ -368,6 +385,7 @@ func toDomainRepo(m sqlcgen.Repository) *entity.Repository {
 		CachedCodeownersRules: rules,
 		Access:                entity.RepositoryAccess(m.Access),
 		CodeownersStatus:      entity.CodeownersStatus(m.CodeownersStatus),
+		CIPresence:            entity.CIPresence(m.CiPresence),
 		CreatedAt:             m.CreatedAt,
 		UpdatedAt:             m.UpdatedAt,
 	}

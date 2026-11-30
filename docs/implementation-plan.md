@@ -39,7 +39,7 @@ erDiagram
     USER ||--o{ PULL_REQUEST : claims
 
     USER { int64 github_id string login string encrypted_token }
-    REPOSITORY { int64 github_repo_id int64 installation_id string full_name jsonb cached_codeowners_rules }
+    REPOSITORY { int64 github_repo_id int64 installation_id string full_name jsonb cached_codeowners_rules string ci_presence }
     PULL_REQUEST { int number bool is_dependabot string ci_status string head_sha uint64 claimed_by_user_id }
     DEPENDABOT_ANALYSIS { string head_sha string package_name string semver_bump_type string dep_scope string risk_verdict jsonb dependency_path_graph jsonb blast_radius_usages }
     PR_USER_STATE { string turn_state bool team_already_approved string snoozed_at_sha jsonb owned_files_changed }

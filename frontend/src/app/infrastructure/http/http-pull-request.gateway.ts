@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SessionExpiryMonitor } from '../../application/use-cases/session-expiry.monitor';
-import { ActionRequestOptions, PullRequestGateway } from '../../domain/gateways/workspace.gateways';
+import { ActionRequestOptions, PullRequestGateway, ReviewActionChoice } from '../../domain/gateways/workspace.gateways';
 import { ActionError, toActionErrorCode } from '../../domain/models/action-error.models';
 import { ChangedFileItem, SyncStatus, WorkspaceDataset } from '../../domain/models/workspace.models';
 import { PermanentError, retryWithJitter } from '../resilience/jitter-backoff';
@@ -12,6 +12,11 @@ import {
   mapPullRequestFile,
   mapSyncStatus,
 } from './workspace-api.mapper';
+
+/** The request field for the user's choice not to wait for CI; absent unless they chose it. */
+function ciWaitBody(choice?: ReviewActionChoice): { without_waiting_for_ci?: true } {
+  return choice?.withoutWaitingForCi ? { without_waiting_for_ci: true } : {};
+}
 
 @Injectable({ providedIn: 'root' })
 export class HttpPullRequestGateway implements PullRequestGateway {
@@ -25,12 +30,12 @@ export class HttpPullRequestGateway implements PullRequestGateway {
     return mapApiWorkspaceResponseToDataset(res);
   }
 
-  async approvePullRequest(prId: number, options?: ActionRequestOptions): Promise<void> {
-    await this.postAction(`/api/v1/prs/${prId}/approve`, { body: 'Approved via PR Follower' }, options);
+  async approvePullRequest(prId: number, options?: ActionRequestOptions, choice?: ReviewActionChoice): Promise<void> {
+    await this.postAction(`/api/v1/prs/${prId}/approve`, { body: 'Approved via PR Follower', ...ciWaitBody(choice) }, options);
   }
 
-  async mergePullRequest(prId: number, options?: ActionRequestOptions): Promise<{ sha?: string }> {
-    const res = await this.postAction<{ sha?: string }>(`/api/v1/prs/${prId}/merge`, { method: 'squash' }, options);
+  async mergePullRequest(prId: number, options?: ActionRequestOptions, choice?: ReviewActionChoice): Promise<{ sha?: string }> {
+    const res = await this.postAction<{ sha?: string }>(`/api/v1/prs/${prId}/merge`, { method: 'squash', ...ciWaitBody(choice) }, options);
     return { sha: res?.sha };
   }
 

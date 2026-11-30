@@ -129,6 +129,13 @@ type CheckRunStore interface {
 	ListOpenByHeadSHA(ctx context.Context, repositoryID uint64, headSHA string) ([]entity.PullRequest, error)
 }
 
+// CIMemoryStore keeps what each repository's PRs taught about its CI (entity.CIPresence).
+type CIMemoryStore interface {
+	// RecordCIPresence stores the repository's CI presence and reports whether it changed: a
+	// redelivery, or a replica that learned the same thing first, changes nothing (ADR-0011, ADR-0012).
+	RecordCIPresence(ctx context.Context, repositoryID uint64, presence entity.CIPresence) (bool, error)
+}
+
 // FollowedRepositories lists the repositories a user follows.
 type FollowedRepositories interface {
 	ListFollowedByUser(ctx context.Context, userID uint64) ([]entity.Repository, error)

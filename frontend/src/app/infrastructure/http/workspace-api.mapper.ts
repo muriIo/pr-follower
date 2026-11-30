@@ -30,6 +30,8 @@ export interface ApiRepositoryDto {
   /** '' until checked, then whether the repository has a CODEOWNERS file. */
   readonly codeowners_status?: '' | 'present' | 'absent';
   readonly access?: RepositoryAccessState;
+  /** '' until learned, then whether the repository runs CI on its PRs (learned from them). */
+  readonly ci_presence?: '' | 'present' | 'absent';
 }
 
 export interface ApiPullRequestDto {
@@ -234,6 +236,7 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
   });
   const codeownersByRepo = new Map(repos.map((r) => [r.name, r.codeowners]));
   const codeownersOf = (repoName: string): CodeownersState | undefined => codeownersByRepo.get(repoName);
+  const runsCi = new Set(seats.filter((s) => s.repository.ci_presence === 'present').map((s) => s.repository.full_name));
 
   const repoRulesMap = new Map<string, string>();
   for (const s of seats) {
@@ -304,6 +307,7 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
     const runs = checks[String(pr.id)];
     return {
       ...pr,
+      ...(runsCi.has(pr.repo) ? { repoRunsCi: true } : {}),
       ...(decisions?.length ? { reviews: decisions.map(mapReviewDecision) } : {}),
       // Failing first, then running, then the rest; each group keeps the server's order (by name).
       ...(runs?.length ? { checks: runs.map(mapCheckRun).sort((a, b) => CHECK_STATE_RANK[a.state] - CHECK_STATE_RANK[b.state]) } : {}),
@@ -354,8 +358,9 @@ function activityText(ev: ApiActivityEventDto): I18nText {
   // The risk verdict is a word too: one sentence per verdict keeps it translated.
   const verdict = ev.type === 'dependabot.analyzed' ? ev.params?.['verdict']?.toLowerCase() : undefined;
   const verdictKey = verdict && ['low', 'medium', 'high'].includes(verdict) ? `timeline.event.${ev.type}.${verdict}` : null;
-  // A removed CODEOWNERS reads differently from an updated one.
-  const removed = ev.type === 'repository.codeowners_updated' && ev.params?.['status'] === 'absent';
+  // A removed CODEOWNERS, or a repository found to have no CI, reads differently.
+  const removed =
+    (ev.type === 'repository.codeowners_updated' || ev.type === 'repository.ci_learned') && ev.params?.['status'] === 'absent';
   const key = verdictKey ?? (removed ? `timeline.event.${ev.type}.absent` : `timeline.event.${ev.type}`);
   return { key, params: { ...base, ...ev.params } };
 }
