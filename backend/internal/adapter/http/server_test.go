@@ -382,11 +382,11 @@ func setupTestRouterWithAuth(t *testing.T, oauth fakeGitHubOAuth, configure func
 	done := make(chan struct{})
 	go func() { runner.Run(runCtx); close(done) }()
 	t.Cleanup(func() { stopRunner(); <-done })
-	webhookUC := webhook.NewIngestUseCase(repoRepo, prRepo, prRepo, sseHub, changedFilesUC, webhook.WithAnalysisScheduler(runner))
+	webhookUC := webhook.NewIngestUseCase(repoRepo, prRepo, prRepo, sseHub, changedFilesUC, webhook.WithAnalysisScheduler(runner), webhook.WithCIMemory(repoRepo))
 	reviewUC := webhook.NewReviewIngestUseCase(repoRepo, prRepo, prRepo, sseHub)
 	codeownersUC := codeowners.NewUseCase(repoRepo, userAPI, authUC, repoRepo, nil, sseHub)
 	pushUC := webhook.NewPushIngestUseCase(repoRepo, codeownersUC)
-	importUC := repoimport.NewUseCase(authUC, userAPI, repoRepo, prRepo, prRepo, userRepo, sseHub, changedFilesUC, prRepo)
+	importUC := repoimport.NewUseCase(authUC, userAPI, repoRepo, prRepo, prRepo, userRepo, sseHub, changedFilesUC, prRepo, repoimport.WithCIMemory(repoRepo))
 	syncCtx, stopSync := context.WithCancel(context.Background())
 	t.Cleanup(stopSync)
 	syncStore := persistence.NewSyncJobStore(db)
@@ -1551,6 +1551,7 @@ func TestActions_SurfaceGitHubsAnswerHonestly(t *testing.T) {
 		message string
 	}{
 		"checks still running":             {entity.ErrChecksRunning, http.StatusConflict, "checks_running", ""},
+		"CI expected but not started":      {entity.ErrChecksExpected, http.StatusConflict, "checks_expected", ""},
 		"no answer from GitHub":            {entity.ErrOutcomeUnknown, http.StatusBadGateway, "outcome_unknown", ""},
 		"GitHub unreachable on a read":     {fmt.Errorf("%w: github server error (502)", entity.ErrGitHubUnavailable), http.StatusBadGateway, "github_unavailable", ""},
 		"GitHub refused (perms)":           {fmt.Errorf("%w: Resource not accessible", entity.ErrForbidden), http.StatusForbidden, "forbidden", "Resource not accessible"},

@@ -188,6 +188,7 @@ type Repository struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 	Access           string    `json:"access"`
 	CodeownersStatus string    `json:"codeowners_status"`
+	CiPresence       string    `json:"ci_presence"`
 }
 
 type Session struct {

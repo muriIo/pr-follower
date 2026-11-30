@@ -90,11 +90,33 @@ func (uc *UseCase) live(ctx context.Context, t *target) (entity.RemotePullReques
 	return uc.state.GetPullRequest(ctx, t.token, t.repo.Owner, t.repo.Name, t.pr.Number)
 }
 
+// Option changes how one approve or merge is carried out.
+type Option func(*options)
+
+type options struct {
+	withoutWaitingForCI bool
+}
+
+// WithoutWaitingForCI lets the action through on a PR whose repository runs CI but whose head commit
+// has no check yet (the CI is down, or will never come for this commit): the user chose not to wait.
+// Checks that are running still block.
+func WithoutWaitingForCI() Option {
+	return func(o *options) { o.withoutWaitingForCI = true }
+}
+
+func optionsOf(opts []Option) options {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return o
+}
+
 func sameLogin(a, b string) bool { return a != "" && strings.EqualFold(a, b) }
 
 // ApprovePR approves the PR as the user. Nobody approves their own PR; a closed PR cannot be
 // approved; an approval GitHub already has on the head commit is not repeated.
-func (uc *UseCase) ApprovePR(ctx context.Context, userID, prID uint64, body string) error {
+func (uc *UseCase) ApprovePR(ctx context.Context, userID, prID uint64, body string, opts ...Option) error {
 	t, err := uc.resolve(ctx, userID, prID)
 	if err != nil {
 		return err
@@ -109,10 +131,10 @@ func (uc *UseCase) ApprovePR(ctx context.Context, userID, prID uint64, body stri
 	if err != nil {
 		return err
 	}
-	return uc.approve(ctx, t, live, body)
+	return uc.approve(ctx, t, live, body, optionsOf(opts))
 }
 
-func (uc *UseCase) approve(ctx context.Context, t *target, live entity.RemotePullRequestState, body string) error {
+func (uc *UseCase) approve(ctx context.Context, t *target, live entity.RemotePullRequestState, body string, o options) error {
 	if sameLogin(live.AuthorLogin, t.user.Login) {
 		return entity.ErrOwnPullRequest
 	}
@@ -129,7 +151,7 @@ func (uc *UseCase) approve(ctx context.Context, t *target, live entity.RemotePul
 		}
 		return uc.keepMergeState(ctx, t, live)
 	}
-	if err := uc.requireChecksFinished(ctx, t, live); err != nil {
+	if err := uc.requireChecksFinished(ctx, t, live, o); err != nil {
 		return err
 	}
 
@@ -196,8 +218,10 @@ func (uc *UseCase) storeMergeState(ctx context.Context, t *target, state entity.
 // requireChecksFinished refuses to approve or merge while any check or commit status of the head
 // commit is still running: those are blockers. It asks GitHub now (check runs and legacy statuses,
 // the latest run of each check) instead of trusting stored CI, and never lets an action through on
-// checks it could not read. A failed check is not a blocker here; only an unfinished one is.
-func (uc *UseCase) requireChecksFinished(ctx context.Context, t *target, live entity.RemotePullRequestState) error {
+// checks it could not read. A failed check is not a blocker here; only an unfinished one is. A
+// repository known to run CI whose head commit has no check yet waits for one too, unless the user
+// chose not to wait (WithoutWaitingForCI).
+func (uc *UseCase) requireChecksFinished(ctx context.Context, t *target, live entity.RemotePullRequestState, o options) error {
 	runs, err := uc.state.ListCommitCheckRuns(ctx, t.token, t.repo.Owner, t.repo.Name, live.HeadSHA)
 	if err != nil {
 		return err
@@ -209,8 +233,12 @@ func (uc *UseCase) requireChecksFinished(ctx context.Context, t *target, live en
 	for _, s := range statuses {
 		runs = append(runs, s.AsCheckRun())
 	}
-	if entity.DeriveCIStatus(runs) == entity.CIStatusPending {
+	ci := entity.DeriveCIStatus(runs)
+	if ci == entity.CIStatusPending {
 		return entity.ErrChecksRunning
+	}
+	if t.repo.AwaitsCI(ci) && !o.withoutWaitingForCI {
+		return entity.ErrChecksExpected
 	}
 	return nil
 }
@@ -247,7 +275,7 @@ func (uc *UseCase) recordReview(ctx context.Context, t *target, review entity.Pu
 
 // MergePR merges the PR as the user. A PR GitHub already merged converges to success; one closed
 // without merging cannot be merged.
-func (uc *UseCase) MergePR(ctx context.Context, userID, prID uint64, method string) error {
+func (uc *UseCase) MergePR(ctx context.Context, userID, prID uint64, method string, opts ...Option) error {
 	t, err := uc.resolve(ctx, userID, prID)
 	if err != nil {
 		return err
@@ -259,10 +287,10 @@ func (uc *UseCase) MergePR(ctx context.Context, userID, prID uint64, method stri
 	if err != nil {
 		return err
 	}
-	return uc.merge(ctx, t, live, method)
+	return uc.merge(ctx, t, live, method, optionsOf(opts))
 }
 
-func (uc *UseCase) merge(ctx context.Context, t *target, live entity.RemotePullRequestState, method string) error {
+func (uc *UseCase) merge(ctx context.Context, t *target, live entity.RemotePullRequestState, method string, o options) error {
 	if live.Merged {
 		return nil // converge: GitHub's webhook records it; nothing to write or announce
 	}
@@ -273,7 +301,7 @@ func (uc *UseCase) merge(ctx context.Context, t *target, live entity.RemotePullR
 	if err := uc.keepMergeState(ctx, t, live); err != nil {
 		return err
 	}
-	if err := uc.requireChecksFinished(ctx, t, live); err != nil {
+	if err := uc.requireChecksFinished(ctx, t, live, o); err != nil {
 		return err
 	}
 	if method == "" {
@@ -334,12 +362,12 @@ func (uc *UseCase) BatchApproveAndMerge(ctx context.Context, userID uint64, prID
 			return completed, err
 		}
 		if !live.Merged {
-			if err := uc.approve(ctx, t, live, "Approved via PR Follower"); err != nil {
+			if err := uc.approve(ctx, t, live, "Approved via PR Follower", options{}); err != nil {
 				return completed, err
 			}
 			// The merge state was read before the approval, which GitHub now recomputes.
 			live.MergeableState = entity.MergeableStateUnknown
-			if err := uc.merge(ctx, t, live, method); err != nil {
+			if err := uc.merge(ctx, t, live, method, options{}); err != nil {
 				return completed, err
 			}
 		}

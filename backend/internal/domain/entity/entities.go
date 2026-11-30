@@ -34,6 +34,10 @@ var (
 	// ErrChecksRunning means a check or commit status of the PR's head commit has not finished, so it
 	// cannot be approved or merged yet. It is a conflict: the same request works once they finish.
 	ErrChecksRunning = fmt.Errorf("%w: checks are still running", ErrConflict)
+	// ErrChecksExpected means the PR's repository runs CI but no check of the head commit has reported
+	// yet (Repository.AwaitsCI), so it cannot be approved or merged yet. It is a conflict: the same
+	// request works once the CI reports, or when the user chooses to act without waiting for it.
+	ErrChecksExpected = fmt.Errorf("%w: the repository's CI has not reported on this commit yet", ErrConflict)
 	// ErrOwnPullRequest means the user tried to approve a pull request they authored: GitHub
 	// does not allow it.
 	ErrOwnPullRequest = errors.New("you cannot approve your own pull request")
@@ -150,9 +154,11 @@ type Repository struct {
 	DefaultBranch         string           `json:"default_branch"`
 	CachedCodeownersRules []CodeownerRule  `json:"cached_codeowners_rules"`
 	CodeownersStatus      CodeownersStatus `json:"codeowners_status"`
-	Access                RepositoryAccess `json:"access"`
-	CreatedAt             time.Time        `json:"created_at"`
-	UpdatedAt             time.Time        `json:"updated_at"`
+	// CIPresence is whether the repository runs CI on its PRs, as learned from them (see LearnCIPresence).
+	CIPresence CIPresence       `json:"ci_presence"`
+	Access     RepositoryAccess `json:"access"`
+	CreatedAt  time.Time        `json:"created_at"`
+	UpdatedAt  time.Time        `json:"updated_at"`
 }
 
 func (r Repository) Validate() error {

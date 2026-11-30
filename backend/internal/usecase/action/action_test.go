@@ -53,11 +53,13 @@ func (f *fakePRRepo) ListUserPRStates(_ context.Context, _ uint64, _ []uint64) (
 	return nil, nil
 }
 
-type fakeRepoRepo struct{}
+type fakeRepoRepo struct {
+	ciPresence entity.CIPresence
+}
 
 func (f *fakeRepoRepo) Upsert(_ context.Context, _ *entity.Repository) error { return nil }
 func (f *fakeRepoRepo) GetByID(_ context.Context, id uint64) (*entity.Repository, error) {
-	return &entity.Repository{ID: id, Owner: "arvore", Name: "hive-web", FullName: "arvore/hive-web"}, nil
+	return &entity.Repository{ID: id, Owner: "arvore", Name: "hive-web", FullName: "arvore/hive-web", CIPresence: f.ciPresence}, nil
 }
 func (f *fakeRepoRepo) GetByGitHubRepoID(_ context.Context, _ int64) (*entity.Repository, error) {
 	return nil, entity.ErrNotFound
@@ -248,6 +250,7 @@ type fixture struct {
 	gh      *fakeGitHub
 	reviews *fakeReviewStore
 	pub     *fakePub
+	repos   *fakeRepoRepo
 }
 
 func newFixture(tokens fakeTokens, prs ...*entity.PullRequest) fixture {
@@ -258,10 +261,10 @@ func newFixture(tokens fakeTokens, prs ...*entity.PullRequest) fixture {
 		numbers = append(numbers, pr.Number)
 	}
 	gh := newFakeGitHub(numbers...)
-	reviews, pub := &fakeReviewStore{}, &fakePub{}
-	uc := action.NewUseCase(action.Deps{PRs: repo, Repos: &fakeRepoRepo{}, Users: fakeUsers{}, Tokens: tokens,
+	reviews, pub, repos := &fakeReviewStore{}, &fakePub{}, &fakeRepoRepo{}
+	uc := action.NewUseCase(action.Deps{PRs: repo, Repos: repos, Users: fakeUsers{}, Tokens: tokens,
 		GitHub: gh, State: gh, Reviews: reviews, Pub: pub})
-	return fixture{uc: uc, prs: repo, gh: gh, reviews: reviews, pub: pub}
+	return fixture{uc: uc, prs: repo, gh: gh, reviews: reviews, pub: pub, repos: repos}
 }
 
 func openPR(id uint64, number int, author string) *entity.PullRequest {
