@@ -8,6 +8,7 @@ import { StatusDotComponent } from '../../common/status-dot/status-dot.component
 import { DependabotImpactComponent } from './dependabot-impact/dependabot-impact.component';
 import { ChecksPanelComponent } from './checks-panel/checks-panel.component';
 import { ReviewListComponent } from './review-list/review-list.component';
+import { ActionNotesComponent } from './action-notes/action-notes.component';
 
 @Component({
   selector: 'app-inspection-drawer',
@@ -20,6 +21,7 @@ import { ReviewListComponent } from './review-list/review-list.component';
     DependabotImpactComponent,
     ReviewListComponent,
     ChecksPanelComponent,
+    ActionNotesComponent,
     TranslatePipe,
   ],
   templateUrl: './inspection-drawer.component.html',

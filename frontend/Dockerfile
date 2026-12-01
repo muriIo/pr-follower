@@ -5,7 +5,11 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm run build --configuration production \
+# The release this image is built from, shown beside the name in the panel (the release workflow passes
+# the tag's version; any other build is "dev"). Only a version-like value is accepted into the bundle.
+ARG VERSION=dev
+RUN case "$VERSION" in *[!0-9A-Za-z.+-]*|'') echo "invalid VERSION: $VERSION" >&2; exit 1;; esac \
+    && pnpm run build --configuration production --define "PF_VERSION='$VERSION'" \
     && mkdir /out \
     && cp -r "$(dirname "$(find dist -name index.html | head -1)")"/. /out/
 

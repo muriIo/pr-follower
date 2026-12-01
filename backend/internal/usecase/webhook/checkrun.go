@@ -78,6 +78,8 @@ func (uc *IngestUseCase) syncCI(ctx context.Context, repo *entity.Repository, sh
 			continue
 		}
 		pr.CIStatus = ci
+		// Required checks are part of branch protection: GitHub recomputes the merge state.
+		pr.MergeableState = pr.MergeableState.AfterReviewOrCheckChange()
 		pr.UpdatedAt = time.Now().UTC()
 		if err := uc.prRepo.Upsert(ctx, pr); err != nil {
 			return err
@@ -98,7 +100,10 @@ func (uc *IngestUseCase) syncCI(ctx context.Context, repo *entity.Repository, sh
 			return err
 		}
 	}
-	return nil
+	if len(prs) == 0 {
+		return nil // a commit no open PR is at (the default branch, say) says nothing about CI on PRs
+	}
+	return uc.learnCI(ctx, repo, ci, false, prs[0].Number)
 }
 
 // StatusEventPayload is the part of GitHub's `status` webhook (a legacy commit status) PR Follower uses.

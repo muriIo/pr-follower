@@ -203,6 +203,22 @@ describe('HttpPullRequestGateway actions are never silent and never repeated', (
     }
   });
 
+  it('asks the server not to wait for CI only when the user chose so', async () => {
+    const spy = answer(200, { ok: true });
+    const g = gateway();
+    const bodyOf = (call: number) => JSON.parse(String((spy.mock.calls[call][1] as RequestInit).body)) as Record<string, unknown>;
+
+    await g.approvePullRequest(1);
+    await g.mergePullRequest(1);
+    await g.approvePullRequest(1, undefined, { withoutWaitingForCi: true });
+    await g.mergePullRequest(1, undefined, { withoutWaitingForCi: true });
+
+    expect(bodyOf(0)).not.toHaveProperty('without_waiting_for_ci');
+    expect(bodyOf(1)).not.toHaveProperty('without_waiting_for_ci');
+    expect(bodyOf(2)).toMatchObject({ without_waiting_for_ci: true });
+    expect(bodyOf(3)).toMatchObject({ method: 'squash', without_waiting_for_ci: true });
+  });
+
   it('treats a lost connection as an unknown outcome, because the request may have been applied', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('network down'));
     const g = gateway();

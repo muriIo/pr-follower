@@ -41,6 +41,7 @@ type IngestUseCase struct {
 	files    port.ChangedFilesSyncer
 	analysis port.AnalysisScheduler
 	versions port.PullRequestVersionStore
+	ciMemory port.CIMemoryStore
 }
 
 // IngestOption adds an optional collaborator to IngestUseCase.
@@ -142,6 +143,9 @@ func (uc *IngestUseCase) IngestPullRequestEvent(ctx context.Context, p PullReque
 		if _, err := uc.advanceVersion(ctx, pr.ID, p.UpdatedAt); err != nil {
 			return err
 		}
+	}
+	if err := uc.learnCI(ctx, repo, pr.CIStatus, pr.State == entity.PRStateMerged, pr.Number); err != nil {
+		return err
 	}
 	if err := uc.syncChangedFiles(ctx, repo, pr); err != nil {
 		return err

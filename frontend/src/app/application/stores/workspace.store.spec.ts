@@ -7,9 +7,11 @@ import {
   PullRequestGateway,
 } from '../../domain/gateways/workspace.gateways';
 import { ActionError } from '../../domain/models/action-error.models';
+import { NotificationItem } from '../../domain/models/notification.models';
 import { PullRequestItem, RepoInfo, SyncResult, SyncStatus, TimelineEventItem } from '../../domain/models/workspace.models';
 import { ActionCancellationManager } from '../use-cases/action-cancellation.manager';
 import { LocaleStore } from './locale.store';
+import { NotificationStore } from './notification.store';
 import { WorkspaceStore } from './workspace.store';
 import { createInitialPrDataset, loadWorkspaceFixture } from '../../testing/workspace-fixtures';
 
@@ -408,7 +410,7 @@ describe('WorkspaceStore truthful PR state', () => {
     expect(drawer.signals.map((sig) => sig.k)).toEqual(['CI', 'CODEOWNERS']);
   });
 
-  it('blocks a merge only for what GitHub reported: conflicts, out of date, branch protection, draft', () => {
+  it('blocks a merge only for what GitHub reported and reviews cannot change: conflicts, out of date, draft', () => {
     const store = setup(
       [{ name: 'acme/owned', branch: 'main', codeowners: 'present' }],
       [
@@ -436,9 +438,41 @@ describe('WorkspaceStore truthful PR state', () => {
     expect(blocked(22)).toBe('');
     expect(blocked(23)).toBe('Mesclagem bloqueada: há conflitos com a branch base.');
     expect(blocked(24)).toBe('Mesclagem bloqueada: a branch está desatualizada em relação à base.');
-    expect(blocked(25)).toBe('Mesclagem bloqueada pela proteção da branch no GitHub (revisões ou checks obrigatórios).');
+    // GitHub's "blocked" can lag a review or a check it has not recounted yet: a warning, never a
+    // disabled button. GitHub decides when the merge is sent and says which rule refused it.
+    expect(blocked(25)).toBe('');
+    store.openPr(25);
+    expect(store.drawer()!.mergeDis).toBe('false');
+    expect(store.drawer()!.mergeCls).toBe('');
+    expect(store.drawer()!.mergeNote).toBe(
+      'O GitHub indicou bloqueio pela proteção da branch (revisões ou checks obrigatórios). Ao mesclar, ele confirma e, se recusar, mostramos o motivo.',
+    );
     expect(blocked(26)).toBe('Mesclagem bloqueada: o PR ainda é rascunho.');
     expect(blocked(27)).toBe('');
+  });
+
+  it('says when GitHub has not told the merge state yet, without blocking the merge', () => {
+    const store = setup(
+      [{ name: 'acme/owned', branch: 'main' }],
+      [
+        pr(31, 'acme/owned', { ci: 'ok', owners: 'ok', approvedBy: '@ana', merge: 'unknown' }),
+        pr(32, 'acme/owned', { ci: 'ok', owners: 'ok', approvedBy: '@ana', merge: 'clean' }),
+        pr(33, 'acme/owned', { ci: 'run', owners: 'ok', merge: 'unknown' }),
+      ],
+    );
+    const view = (id: number) => {
+      store.openPr(id);
+      const d = store.drawer()!;
+      return { note: d.mergeNote, merge: d.mergeDis };
+    };
+    // GitHub decides when the merge is sent and says why if it refuses.
+    expect(view(31)).toEqual({
+      note: 'O GitHub ainda não calculou se este PR pode ser mesclado. Ao mesclar, ele decide e, se recusar, mostramos o motivo.',
+      merge: 'false',
+    });
+    expect(view(32)).toEqual({ note: '', merge: 'false' });
+    // A known blocker says more than "unknown": only the blocker shows.
+    expect(view(33)).toEqual({ note: '', merge: 'true' });
   });
 
   it('shows an unchecked CODEOWNERS as unknown, never as a pending review', () => {
@@ -768,6 +802,52 @@ describe('WorkspaceStore acting on GitHub as the user', () => {
     return { store, gateway, translate: (key: string, params?: Record<string, string | number>) => TestBed.inject(LocaleStore).translate(key, params) };
   }
 
+  it('holds the merge for 10s after an approval, counting down and saying the wait is GitHub\'s', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, translate } = setup({});
+      store.openPr(1);
+      expect(store.drawer()!.mergeDis).toBe('false');
+
+      await store.approvePr(1);
+      expect(store.drawer()!.mergeDis).toBe('true');
+      expect(store.drawer()!.mergeNote).toBe(translate('drawer.mergeCooldown', { seconds: 10 }));
+      expect(store.drawer()!.mergeTip).toBe(translate('drawer.mergeCooldown', { seconds: 10 }));
+
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(store.drawer()!.mergeNote).toBe(translate('drawer.mergeCooldown', { seconds: 6 }));
+
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(store.drawer()!.mergeDis).toBe('false');
+      expect(store.drawer()!.mergeNote).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('holds the quick Squash and the batch merge too while GitHub counts the approval', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, translate } = setup({});
+      store.prs.set([{ ...prOf(1, '@dependabot[bot]'), dep: true, verdict: 'baixo', ci: 'ok' }]);
+
+      await store.approvePr(1);
+      const row = () => store.allSeats()[0].stream.find((r) => r.id === 1)!;
+      expect(row().quickDis).toBe('true');
+      expect(row().quickLabel).toBe('Squash (10s)');
+      expect(store.safeBatchSummary().mergeDis).toBe('true');
+      expect(store.safeBatchSummary().mergeTip).toBe(translate('drawer.mergeCooldown', { seconds: 10 }));
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(row().quickDis).toBe('false');
+      expect(row().quickLabel).toBe('Squash');
+      expect(store.safeBatchSummary().mergeDis).toBe('false');
+      expect(store.safeBatchSummary().mergeTip).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never approves the user\'s own PR: nothing is sent, and the drawer does not offer it', async () => {
     const { store, gateway, translate } = setup({});
 
@@ -973,7 +1053,7 @@ describe('WorkspaceStore acting on GitHub as the user', () => {
     ]);
 
     await store.approvePr(71);
-    expect(gateway.approvePullRequest).toHaveBeenCalledWith(71, expect.anything());
+    expect(gateway.approvePullRequest).toHaveBeenCalledWith(71, expect.anything(), undefined);
     expect(store.approvedMap()[71]).toBe(true);
     expect(store.approvedMap()[70]).toBeUndefined();
 
@@ -1260,6 +1340,77 @@ describe('WorkspaceStore keeps the drawer true to its PR', () => {
     expect(gateway.approvePullRequest).toHaveBeenCalledTimes(1);
   });
 
+  it('waits for the CI of a repository known to run it, before any check of the PR reported, and says why', async () => {
+    const { store, gateway, t } = setup();
+    store.prs.set([
+      prOf(1, 11, { ci: 'none', repoRunsCi: true }), // Jenkins has not queued it yet
+      prOf(2, 12, { ci: 'none' }), // a repository without CI, or not learned yet
+      prOf(3, 13, { ci: 'ok', repoRunsCi: true }), // its CI reported: judged by it
+    ]);
+    const view = (id: number) => {
+      store.openPr(id);
+      const d = store.drawer()!;
+      return { approve: d.approveDis, merge: d.mergeDis, text: d.blockedText, skip: d.showSkipCiWait };
+    };
+
+    expect(view(1)).toEqual({ approve: 'true', merge: 'true', text: t('drawer.ciExpected'), skip: true });
+    expect(store.drawer()!.signals.find((sig) => sig.k === 'CI')!.v).toBe(t('drawer.ci.expected'));
+    for (const id of [2, 3]) {
+      expect(view(id)).toMatchObject({ approve: 'false', merge: 'false', text: '', skip: false });
+    }
+
+    // A keyboard can still reach a disabled button: the store refuses and nothing is sent.
+    store.openPr(1);
+    await store.approvePr(1);
+    expect(gateway.approvePullRequest).not.toHaveBeenCalled();
+    expect(store.drawer()!.act.note).toBe(t('actions.error.checks_expected'));
+  });
+
+  it('lets the user act once without waiting for CI, for that PR while its drawer is open, never for the repository', async () => {
+    const { store, gateway, t } = setup();
+    store.prs.set([
+      prOf(1, 11, { ci: 'none', repoRunsCi: true }),
+      prOf(2, 12, { ci: 'none', repoRunsCi: true }),
+      prOf(3, 13, { ci: 'none', repoRunsCi: true }),
+    ]);
+
+    store.openPr(1);
+    store.skipCiWait(1);
+    const d = store.drawer()!;
+    expect(d).toMatchObject({ approveDis: 'false', mergeDis: 'false', blockedText: '', showSkipCiWait: false });
+    expect(d.mergeNote).toBe(t('drawer.ciWaitSkipped'));
+
+    await store.approvePr(1);
+    expect(gateway.approvePullRequest).toHaveBeenCalledWith(1, expect.anything(), { withoutWaitingForCi: true });
+    await store.mergePr(1);
+    expect(gateway.mergePullRequest).toHaveBeenCalledWith(1, expect.anything(), { withoutWaitingForCi: true });
+
+    // Another PR of the same repository still waits: the choice was for PR 1 only.
+    store.openPr(2);
+    expect(store.drawer()!.mergeDis).toBe('true');
+
+    // Opening a PR again starts over: the choice lasted while its drawer was open.
+    store.openPr(3);
+    store.skipCiWait(3);
+    store.openPr(2);
+    store.openPr(3);
+    expect(store.drawer()!).toMatchObject({ showSkipCiWait: true, mergeDis: 'true' });
+    store.skipCiWait(3);
+    store.closeDrawer();
+    store.openPr(3);
+    expect(store.drawer()!.mergeDis).toBe('true');
+    store.skipCiWait(2); // only the PR on screen can be unlocked
+    expect(store.drawer()!.mergeDis).toBe('true');
+  });
+
+  it('sends no choice for an ordinary approve or merge', async () => {
+    const { store, gateway } = setup();
+    store.prs.set([prOf(1, 11, { ci: 'ok' })]);
+    store.openPr(1);
+    await store.approvePr(1);
+    expect(gateway.approvePullRequest).toHaveBeenCalledWith(1, expect.anything(), undefined);
+  });
+
   it('explains a "checks running" answer from the server, for checks that started after the screen was drawn', async () => {
     const { store, t } = setup();
     store.prs.set([prOf(1, 11, { ci: 'ok' })]); // the screen still says green
@@ -1395,5 +1546,120 @@ describe('WorkspaceStore "Sincronizar"', () => {
     const { store, gateway } = setup([], async () => null, false);
     await store.runSync();
     expect(gateway.fetchWorkspace).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WorkspaceStore notifications', () => {
+  function notifiedAbout(pr: PullRequestItem, patch: Partial<NotificationItem> = {}): NotificationItem {
+    return {
+      id: pr.id * 10,
+      kind: pr.dep ? 'risk' : 'turn',
+      reason: pr.dep ? 'high_risk' : 'review_requested',
+      repositoryId: 1,
+      repositoryName: pr.repo,
+      pullRequestId: pr.id,
+      prNumber: pr.number,
+      prTitle: pr.title,
+      actorLogin: 'carol',
+      details: {},
+      createdAt: Date.now(),
+      read: false,
+      popUp: false,
+      ...patch,
+    };
+  }
+
+  function setup() {
+    const { prGateway } = createFakeGateways();
+    let deliver: ((n: NotificationItem) => void) | undefined;
+    const sseGateway: LiveEventGateway = {
+      connect: (_onEvent, onStateChange, onNotification) => {
+        deliver = onNotification;
+        onStateChange('conectado');
+        return () => undefined;
+      },
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        ActionCancellationManager,
+        WorkspaceStore,
+        { provide: PULL_REQUEST_GATEWAY, useValue: prGateway },
+        { provide: LIVE_EVENT_GATEWAY, useValue: sseGateway },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    const center = TestBed.inject(NotificationStore);
+    store.startLiveSession('octocat');
+    loadWorkspaceFixture(store);
+    return { store, center, deliver: (n: NotificationItem) => deliver?.(n) };
+  }
+
+  it('shows one side panel at a time: the center closes the PR drawer and a PR closes the center', () => {
+    const { store, center } = setup();
+    const pr = store.prs()[0];
+    store.openPr(pr.id);
+    center.toggleOpen();
+    expect(center.isOpen()).toBe(true);
+    expect(store.selectedPrId()).toBeNull();
+
+    store.openPr(pr.id);
+    expect(store.selectedPrId()).toBe(pr.id);
+    expect(center.isOpen()).toBe(false);
+  });
+
+  it('hands live notifications to the notification center', () => {
+    const { store, center, deliver } = setup();
+    const pr = store.prs().find((p) => !p.dep)!;
+    deliver(notifiedAbout(pr));
+    expect(center.items().map((n) => n.pullRequestId)).toEqual([pr.id]);
+    expect(center.unread()).toBe(1);
+  });
+
+  it('opens the drawer of the PR one notification is about', () => {
+    const { store, center, deliver } = setup();
+    const dep = store.prs().find((p) => p.dep)!;
+    deliver(notifiedAbout(dep));
+    center.activate([dep.id * 10]);
+    expect(store.selectedPrId()).toBe(dep.id);
+    expect(store.view()).toBe('radar');
+  });
+
+  it('opens the perspective of a burst', () => {
+    const { store, center, deliver } = setup();
+    const [a, b] = store.prs().filter((p) => !p.dep);
+    deliver(notifiedAbout(a));
+    deliver(notifiedAbout(b));
+    center.activate([a.id * 10, b.id * 10]);
+    expect(store.view()).toBe('inbox');
+    expect(store.selectedPrId()).toBeNull();
+  });
+
+  it('reloads the workspace before opening a PR it does not know yet', async () => {
+    const { store, center, deliver } = setup();
+    const known = store.prs().find((p) => !p.dep)!;
+    const fresh = { ...known, id: 777_777, number: 9001, title: 'Brand new' };
+    const fetchWorkspace = vi.spyOn(TestBed.inject(PULL_REQUEST_GATEWAY), 'fetchWorkspace').mockImplementation(async () => ({
+      repos: store.repos(),
+      prs: [...store.prs(), fresh],
+      events: [],
+    }));
+    deliver(notifiedAbout(fresh));
+    center.activate([fresh.id * 10]);
+    await vi.waitFor(() => expect(store.selectedPrId()).toBe(fresh.id));
+    expect(fetchWorkspace).toHaveBeenCalled();
+    expect(store.notice()).toBeNull();
+  });
+
+  it('says why it cannot open a PR that is gone or a repository no longer followed', async () => {
+    const { store, center, deliver } = setup();
+    const pr = store.prs().find((p) => !p.dep)!;
+    deliver(notifiedAbout(pr, { id: 1, pullRequestId: 999_999, prNumber: 4321 }));
+    center.activate([1]);
+    await vi.waitFor(() => expect(store.notice()).toBe(TestBed.inject(LocaleStore).translate('notifications.prGone', { pr: 4321 })));
+
+    deliver(notifiedAbout(pr, { id: 2, repositoryName: 'acme/gone' }));
+    center.activate([2]);
+    expect(store.notice()).toBe(TestBed.inject(LocaleStore).translate('notifications.unfollowed', { repo: 'acme/gone' }));
+    expect(store.selectedPrId()).toBeNull();
   });
 });

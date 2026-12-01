@@ -35,6 +35,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/usecase/changedfiles"
 	"github.com/murilo/pr-follower/backend/internal/usecase/codeowners"
 	"github.com/murilo/pr-follower/backend/internal/usecase/dependabot"
+	"github.com/murilo/pr-follower/backend/internal/usecase/notify"
 	"github.com/murilo/pr-follower/backend/internal/usecase/prfiles"
 	"github.com/murilo/pr-follower/backend/internal/usecase/repoimport"
 	"github.com/murilo/pr-follower/backend/internal/usecase/syncjob"
@@ -266,6 +267,7 @@ type testServer struct {
 	files  *fakeRepoFiles
 	ended  *fakeEndedPRs
 	syncs  *persistence.SyncJobStore
+	notes  *persistence.NotificationStore
 }
 
 // do sends a request through the router, attaching the session cookie when given.
@@ -380,17 +382,18 @@ func setupTestRouterWithAuth(t *testing.T, oauth fakeGitHubOAuth, configure func
 	done := make(chan struct{})
 	go func() { runner.Run(runCtx); close(done) }()
 	t.Cleanup(func() { stopRunner(); <-done })
-	webhookUC := webhook.NewIngestUseCase(repoRepo, prRepo, prRepo, sseHub, changedFilesUC, webhook.WithAnalysisScheduler(runner))
+	webhookUC := webhook.NewIngestUseCase(repoRepo, prRepo, prRepo, sseHub, changedFilesUC, webhook.WithAnalysisScheduler(runner), webhook.WithCIMemory(repoRepo))
 	reviewUC := webhook.NewReviewIngestUseCase(repoRepo, prRepo, prRepo, sseHub)
 	codeownersUC := codeowners.NewUseCase(repoRepo, userAPI, authUC, repoRepo, nil, sseHub)
 	pushUC := webhook.NewPushIngestUseCase(repoRepo, codeownersUC)
-	importUC := repoimport.NewUseCase(authUC, userAPI, repoRepo, prRepo, prRepo, userRepo, sseHub, changedFilesUC, prRepo)
+	importUC := repoimport.NewUseCase(authUC, userAPI, repoRepo, prRepo, prRepo, userRepo, sseHub, changedFilesUC, prRepo, repoimport.WithCIMemory(repoRepo))
 	syncCtx, stopSync := context.WithCancel(context.Background())
 	t.Cleanup(stopSync)
 	syncStore := persistence.NewSyncJobStore(db)
 	syncJobs := syncjob.NewManager(syncCtx, importUC, syncStore)
 	installationUC := webhook.NewInstallationUseCase(repoRepo, sseHub)
 	filesUC := prfiles.NewUseCase(authUC, userAPI, repoRepo, prRepo)
+	notes := persistence.NewNotificationStore(db)
 
 	handler := httpadapter.NewHandler(httpadapter.HandlerDeps{
 		UserRepo:       userRepo,
@@ -412,9 +415,10 @@ func setupTestRouterWithAuth(t *testing.T, oauth fakeGitHubOAuth, configure func
 		InstallationUC: installationUC,
 		Follows:        repoRepo,
 		FilesUC:        filesUC,
+		Notifications:  notify.NewCenter(notes, []notify.ChannelInfo{{Name: "panel"}}),
 	})
 
-	return testServer{router: server.NewChiRouter(handler, "*"), opReg: opReg, authUC: authUC, repos: repoRepo, prs: prRepo, gh: ghGw, files: repoFiles, ended: ended, syncs: syncStore}
+	return testServer{notes: notes, router: server.NewChiRouter(handler, "*"), opReg: opReg, authUC: authUC, repos: repoRepo, prs: prRepo, gh: ghGw, files: repoFiles, ended: ended, syncs: syncStore}
 }
 
 func TestChiServer_SeedWorkspaceActionsWebhookAndCancel(t *testing.T) {
@@ -1547,6 +1551,7 @@ func TestActions_SurfaceGitHubsAnswerHonestly(t *testing.T) {
 		message string
 	}{
 		"checks still running":             {entity.ErrChecksRunning, http.StatusConflict, "checks_running", ""},
+		"CI expected but not started":      {entity.ErrChecksExpected, http.StatusConflict, "checks_expected", ""},
 		"no answer from GitHub":            {entity.ErrOutcomeUnknown, http.StatusBadGateway, "outcome_unknown", ""},
 		"GitHub unreachable on a read":     {fmt.Errorf("%w: github server error (502)", entity.ErrGitHubUnavailable), http.StatusBadGateway, "github_unavailable", ""},
 		"GitHub refused (perms)":           {fmt.Errorf("%w: Resource not accessible", entity.ErrForbidden), http.StatusForbidden, "forbidden", "Resource not accessible"},

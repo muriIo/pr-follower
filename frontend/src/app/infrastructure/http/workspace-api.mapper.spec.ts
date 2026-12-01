@@ -337,6 +337,45 @@ describe('workspace-api.mapper', () => {
     expect(owned.merge).toBe('unknown');
   });
 
+  it('marks the PRs of a repository known to run CI, so one whose CI has not started is not taken for one without', () => {
+    const pr = (id: number, repo: string) => ({
+      id, repository_id: id, repository_name: repo, number: id, title: `PR ${id}`, author_login: 'ana', html_url: '',
+      is_dependabot: false, is_draft: false, state: 'OPEN' as const, mergeable_state: 'CLEAN' as const,
+      ci_status: 'NONE' as const, head_sha: 'abc', base_ref: 'main',
+    });
+    const seat = (id: number, fullName: string, ci?: '' | 'present' | 'absent') => ({
+      repository: { id, owner: 'acme', name: fullName.split('/')[1], full_name: fullName, default_branch: 'main', ci_presence: ci },
+      open_pr_count: 1, waiting_on_me_count: 0, dependabot_pr_count: 0, failing_ci_count: 0,
+      pull_requests: [pr(id * 10, fullName)],
+    });
+
+    const dataset = mapApiWorkspaceResponseToDataset({
+      snapshot: { seats: [seat(1, 'acme/jenkins', 'present'), seat(2, 'acme/docs', 'absent'), seat(3, 'acme/new', ''), seat(4, 'acme/old')] },
+    })!;
+
+    expect(dataset.prs.map((p) => [p.repo, p.repoRunsCi ?? false])).toEqual([
+      ['acme/jenkins', true],
+      ['acme/docs', false],
+      ['acme/new', false],
+      ['acme/old', false],
+    ]);
+  });
+
+  it('phrases what a repository taught about its CI', () => {
+    const event = (status: string) =>
+      mapActivityEventToTimelineItem({
+        id: 'm', type: 'repository.ci_learned', repository_name: 'acme/web',
+        params: { status, pr: '7' }, occurred_at: '2026-11-30T12:00:00Z',
+      });
+
+    expect(event('present').text).toEqual({
+      key: 'timeline.event.repository.ci_learned',
+      params: { repo: 'acme/web', pr: '7', actor: '', status: 'present' },
+    });
+    expect(event('absent').text).toMatchObject({ key: 'timeline.event.repository.ci_learned.absent' });
+    expect(event('present')).toMatchObject({ refreshWorkspace: true, kind: 'info' });
+  });
+
   it('marks every server activity as a workspace change, with access losses as failures', () => {
     const event = (type: string) =>
       mapActivityEventToTimelineItem({ id: type, type, repository_name: 'acme/web', occurred_at: '2026-11-10T12:00:00Z' });

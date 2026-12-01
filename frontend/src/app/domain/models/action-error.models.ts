@@ -8,6 +8,7 @@ export type ActionErrorCode =
   | 'unauthorized'
   | 'github_token_expired'
   | 'checks_running'
+  | 'checks_expected'
   | 'rate_limited'
   | 'sync_interrupted'
   | 'invalid_input'
@@ -27,6 +28,7 @@ const KNOWN_CODES: readonly string[] = [
   'unauthorized',
   'github_token_expired',
   'checks_running',
+  'checks_expected',
   'rate_limited',
   'sync_interrupted',
   'invalid_input',

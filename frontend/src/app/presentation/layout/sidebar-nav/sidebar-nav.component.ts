@@ -2,13 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { AuthStore } from '../../../application/stores/auth.store';
 import { LocaleStore } from '../../../application/stores/locale.store';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
+import { APP_VERSION, versionLabel } from '../../../infrastructure/build/app-version';
 import { TranslatePipe } from '../../../infrastructure/i18n/json-translation.gateway';
 import { StatusDotComponent } from '../../common/status-dot/status-dot.component';
+import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 
 @Component({
   selector: 'app-sidebar-nav',
   standalone: true,
-  imports: [StatusDotComponent, TranslatePipe],
+  imports: [StatusDotComponent, NotificationBellComponent, TranslatePipe],
   templateUrl: './sidebar-nav.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -18,6 +20,8 @@ export class SidebarNavComponent {
   readonly localeStore = inject(LocaleStore);
 
   readonly currentUser = this.authStore.user;
+  /** The release this panel was built from, shown quietly beside the name. */
+  readonly version = versionLabel(APP_VERSION);
 
   readonly connectionDotClass = computed(() => {
     const st = this.store.connectionState();

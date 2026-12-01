@@ -9,10 +9,19 @@ import {
   WorkspaceDataset,
 } from '../models/workspace.models';
 import { GitHubAccountsResult, ImportableRepository } from '../models/repository-import.models';
+import { NotificationItem } from '../models/notification.models';
 
 export interface ActionRequestOptions {
   readonly signal?: AbortSignal;
   readonly operationId?: string;
+}
+
+/**
+ * What the user chose for one approve or merge. `withoutWaitingForCi`: act on a PR whose repository
+ * runs CI before any check of it reported (the CI is down). It is for that request only; nothing keeps it.
+ */
+export interface ReviewActionChoice {
+  readonly withoutWaitingForCi?: boolean;
 }
 
 /** What the server says about the current session: `unreachable` means it could not tell. */
@@ -33,9 +42,9 @@ export interface AuthGateway {
 
 export interface PullRequestGateway {
   fetchWorkspace?(options?: ActionRequestOptions): Promise<WorkspaceDataset | null>;
-  approvePullRequest(prId: number, options?: ActionRequestOptions): Promise<void>;
+  approvePullRequest(prId: number, options?: ActionRequestOptions, choice?: ReviewActionChoice): Promise<void>;
   /** `sha` is set only when GitHub reported the merge commit. Writes reject with an ActionError. */
-  mergePullRequest(prId: number, options?: ActionRequestOptions): Promise<{ sha?: string }>;
+  mergePullRequest(prId: number, options?: ActionRequestOptions, choice?: ReviewActionChoice): Promise<{ sha?: string }>;
   batchMergePullRequests?(prIds: readonly number[], options?: ActionRequestOptions): Promise<{ mergedIds: readonly number[] }>;
   commentOnPullRequest(prId: number, command: string, options?: ActionRequestOptions): Promise<void>;
   /** Runs the Dependabot analysis for a PR; rejects with an ActionError (`unavailable` without the GitHub App credentials). */
@@ -57,6 +66,8 @@ export interface LiveEventGateway {
   connect(
     onEvent: (event: Omit<TimelineEventItem, 'key' | 't'>) => void,
     onStateChange: (state: SseConnectionState) => void,
+    /** The signed-in user's own notifications (ADR-0017). */
+    onNotification?: (notification: NotificationItem) => void,
   ): () => void;
 }
 

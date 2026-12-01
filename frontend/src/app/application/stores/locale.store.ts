@@ -3,7 +3,61 @@ import { I18nText } from '../../domain/models/workspace.models';
 import { TRANSLATION_GATEWAY } from '../../domain/gateways/workspace.gateways';
 
 const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
+  'notifications.title': 'Notificações',
+  'notifications.bell': 'Notificações',
+  'notifications.bell.unread': 'Notificações: {count} não lidas',
+  'notifications.close': 'Fechar notificações',
+  'notifications.tab.list': 'Notificações',
+  'notifications.tab.settings': 'Configurações',
+  'notifications.markAllRead': 'Marcar todas como lidas',
+  'notifications.empty': 'Nada novo. Aqui aparece o que ficar para você agir nos últimos 30 dias.',
+  'notifications.loadMore': 'Carregar mais antigas',
+  'notifications.loadFailed': 'Não foi possível carregar as notificações.',
+  'notifications.unreadDot': 'Não lida',
+  'notifications.expand': 'Ver todos ({count})',
+  'notifications.collapse': 'Recolher',
+  'notifications.group.turn': '{count} PRs entraram na Minha Vez',
+  'notifications.group.risk': '{count} atualizações do Dependabot com Alto Risco',
+  'notifications.group.involved': '{count} PRs em que você atuou mudaram',
+  'notifications.popup.turn': 'Sua vez: {repo}#{pr}',
+  'notifications.popup.risk': 'Alto Risco: {repo}#{pr}',
+  'notifications.popup.involved': '{repo}#{pr}',
+  'notifications.reason.review_requested': 'Sua revisão é esperada',
+  'notifications.reason.new_commit': 'Novo commit depois da sua revisão',
+  'notifications.reason.snooze_ended': 'Voltou para você: o silenciamento terminou',
+  'notifications.reason.author_replied': 'O autor respondeu',
+  'notifications.reason.high_risk': '{package} {from} → {to} saiu como Alto Risco',
+  'notifications.reason.merged': 'Mesclado por {actor}',
+  'notifications.reason.closed': 'Fechado por {actor}',
+  'notifications.reason.approval_dismissed': 'Sua aprovação foi descartada por {actor}',
+  'notifications.reason.ci_failed': 'O CI falhou no commit que você aprovou',
+  'notifications.kind.turn': 'Minha Vez',
+  'notifications.kind.turn.hint': 'Um PR entrou na sua fila: revisão pedida, novo commit, autor respondeu ou silenciamento terminou.',
+  'notifications.kind.risk': 'Dependabot com Alto Risco',
+  'notifications.kind.risk.hint': 'Uma análise do Dependabot saiu como Alto Risco em um repositório que você acompanha.',
+  'notifications.kind.involved': 'PRs em que você atuou',
+  'notifications.kind.involved.hint': 'Um PR que você revisou ou assumiu foi mesclado ou fechado, sua aprovação foi descartada ou o CI falhou depois dela.',
+  'notifications.status.label': 'Avisos neste navegador',
+  'notifications.status.unsupported': 'Indisponível neste navegador',
+  'notifications.status.unsupported.help': 'Este navegador, ou um endereço sem HTTPS, não mostra avisos do sistema. As notificações continuam aparecendo aqui.',
+  'notifications.status.default': 'Ainda não permitido',
+  'notifications.status.default.help': 'Permita para ser avisado quando o painel estiver em outra aba ou janela.',
+  'notifications.status.active': 'Ativas',
+  'notifications.status.active.help': 'Você é avisado quando o painel não está na tela. Com o painel visível, elas só aparecem aqui.',
+  'notifications.status.paused': 'Pausadas',
+  'notifications.status.paused.help': 'Nenhum aviso aparece. As notificações continuam chegando aqui.',
+  'notifications.status.denied': 'Bloqueadas pelo navegador',
+  'notifications.status.denied.help': 'O painel não pode pedir de novo. Para desbloquear, abra as configurações do site no navegador (o cadeado ao lado do endereço) e permita notificações.',
+  'notifications.enable': 'Ativar notificações',
+  'notifications.pause': 'Pausar avisos',
+  'notifications.pause.hint': 'Pausar não muda a permissão do navegador e vale em todos os seus dispositivos.',
+  'notifications.popups': 'Avisos por tipo',
+  'notifications.popups.hint': 'Um tipo desligado não aparece como aviso, mas continua na lista.',
+  'notifications.push.unavailable': 'Avisos com o painel fechado não estão habilitados neste servidor.',
+  'notifications.unfollowed': 'Você não acompanha mais {repo}.',
+  'notifications.prGone': 'O PR #{pr} não está mais aberto.',
   'app.brand': 'PR Follower',
+  'app.version': 'Versão do PR Follower em execução',
   'app.perspectives': 'Perspectivas',
   'nav.inbox': 'Minha Vez (CODEOWNERS)',
   'nav.radar': 'Radar Dependabot',
@@ -70,8 +124,10 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   'drawer.files.noDiff': 'Sem diff disponível para este arquivo.',
   'drawer.blocked.conflict': 'Mesclagem bloqueada: há conflitos com a branch base.',
   'drawer.blocked.behind': 'Mesclagem bloqueada: a branch está desatualizada em relação à base.',
-  'drawer.blocked.protection': 'Mesclagem bloqueada pela proteção da branch no GitHub (revisões ou checks obrigatórios).',
   'drawer.blocked.draft': 'Mesclagem bloqueada: o PR ainda é rascunho.',
+  'drawer.mergeUnknown': 'O GitHub ainda não calculou se este PR pode ser mesclado. Ao mesclar, ele decide e, se recusar, mostramos o motivo.',
+  'drawer.mergeBlockedHint': 'O GitHub indicou bloqueio pela proteção da branch (revisões ou checks obrigatórios). Ao mesclar, ele confirma e, se recusar, mostramos o motivo.',
+  'drawer.mergeCooldown': 'Aguardando o GitHub registrar a aprovação ({seconds}s). Essa espera é do GitHub, não do PR Follower: mesclar antes disso pode ser recusado.',
   'drawer.approve': 'Aprovar',
   'drawer.approvedByYou': 'Aprovado por você',
   'drawer.mergeSquash': 'Mesclar via squash',
@@ -192,6 +248,14 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   "drawer.analyze": "Analisar agora",
   "drawer.checksRunning": "Há checks em andamento: aguarde terminarem para aprovar ou mesclar.",
   "actions.error.checks_running": "Há checks em andamento. Aguarde terminarem para aprovar ou mesclar.",
+  "drawer.ciExpected": "Este repositório roda CI, mas o CI deste PR ainda não começou: aguarde ele rodar para aprovar ou mesclar.",
+  "drawer.ci.expected": "Aguardando o CI começar",
+  "drawer.skipCiWait": "Liberar ações sem esperar o CI",
+  "drawer.skipCiWaitTip": "Use se o CI estiver fora do ar. Vale só para este PR, enquanto ele estiver aberto aqui; o repositório continua esperando CI nos outros PRs.",
+  "drawer.ciWaitSkipped": "Ações liberadas sem esperar o CI, só para este PR.",
+  "actions.error.checks_expected": "O CI deste PR ainda não começou. Aguarde ele rodar, ou libere as ações se o CI estiver fora do ar.",
+  "timeline.event.repository.ci_learned": "{repo} roda CI (visto no PR #{pr}): aprovar e mesclar esperam o CI de cada PR começar",
+  "timeline.event.repository.ci_learned.absent": "{repo} não roda CI: o PR #{pr} foi mesclado sem nenhum check",
   "drawer.checks": "Checks",
   "drawer.checks.title.fail": "Alguns checks não foram bem-sucedidos",
   "drawer.checks.title.run": "Alguns checks ainda estão em andamento",
@@ -408,6 +472,22 @@ export class LocaleStore {
       return '';
     }
     return typeof value === 'string' ? value : this.translate(value.key, value.params);
+  }
+
+  /**
+   * Loads the current language's dictionary (at startup, before the first render). The built-in
+   * messages cover only part of the UI, so they stay as the fallback when the file cannot be read.
+   */
+  async load(): Promise<void> {
+    if (!this.gateway) {
+      return;
+    }
+    try {
+      const loaded = await this.gateway.loadDictionary(this.locale());
+      this.dictionary.set({ ...DEFAULT_PT_BR_DICTIONARY, ...loaded });
+    } catch {
+      // Unreachable dictionary: render with the built-in messages.
+    }
   }
 
   async switchLocale(nextLocale: 'pt-BR' | 'en-US'): Promise<void> {
