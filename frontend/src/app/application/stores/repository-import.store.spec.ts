@@ -124,6 +124,24 @@ describe('RepositoryImportStore (Vercel-style import, ADR-0010)', () => {
     expect(workspace.loadWorkspace).toHaveBeenCalledTimes(2);
   });
 
+  it('lists the followed repositories first, and keeps the order while the user follows and unfollows', async () => {
+    let listed = [repo(900, 'acme/api'), repo(901, 'acme/web', true), repo(902, 'acme/docs')];
+    const { store } = setup({ listRepositories: vi.fn(async () => listed) });
+    await store.open(20);
+    const order = () => store.visibleRepositories().map((r) => r.fullName);
+    expect(order()).toEqual(['acme/web', 'acme/api', 'acme/docs']);
+
+    // Following or unfollowing a row does not move it under the cursor...
+    await store.toggleFollow(store.visibleRepositories().find((r) => r.fullName === 'acme/docs')!);
+    await store.toggleFollow(store.visibleRepositories().find((r) => r.fullName === 'acme/web')!);
+    expect(order()).toEqual(['acme/web', 'acme/api', 'acme/docs']);
+
+    // ...the next listing puts what is followed now at the top.
+    listed = [repo(900, 'acme/api'), repo(901, 'acme/web'), repo(902, 'acme/docs', true)];
+    await store.selectAccount(20);
+    expect(order()).toEqual(['acme/docs', 'acme/api', 'acme/web']);
+  });
+
   it('reports failures without losing the list', async () => {
     const { store } = setup({ importRepository: vi.fn(async () => Promise.reject(new RepositoryImportError('not_found'))) });
     await store.open(20);

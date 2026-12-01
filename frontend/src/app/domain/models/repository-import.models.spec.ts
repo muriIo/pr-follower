@@ -19,10 +19,22 @@ function repo(fullName: string, followed = false): ImportableRepository {
 describe('filterImportableRepositories', () => {
   const repos = [repo('acme/web'), repo('acme/API-gateway'), repo('acme/docs', true)];
 
-  it('sorts alphabetically, case-insensitively', () => {
-    expect(filterImportableRepositories(repos, '').map((r) => r.fullName)).toEqual([
-      'acme/API-gateway',
+  it('lists the followed repositories first, each group alphabetically and case-insensitively', () => {
+    const many = [repo('acme/web'), repo('acme/zeta', true), repo('acme/API-gateway'), repo('acme/docs', true)];
+    expect(filterImportableRepositories(many, '').map((r) => r.fullName)).toEqual([
       'acme/docs',
+      'acme/zeta',
+      'acme/API-gateway',
+      'acme/web',
+    ]);
+  });
+
+  it('pins the repositories it is told to, so following one does not move it under the cursor', () => {
+    const many = [repo('acme/web', true), repo('acme/API-gateway'), repo('acme/docs')];
+    const pinned = new Set([repo('acme/docs').githubRepoId]); // followed when the list was loaded
+    expect(filterImportableRepositories(many, '', pinned).map((r) => r.fullName)).toEqual([
+      'acme/docs',
+      'acme/API-gateway',
       'acme/web',
     ]);
   });
