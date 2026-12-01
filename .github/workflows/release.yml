@@ -165,6 +165,7 @@ jobs:
           context: ${{ matrix.context }}
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ needs.verify.outputs.version }} # the panel shows it beside its name
           outputs: type=image,name=${{ env.REGISTRY }}/pr-follower-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true

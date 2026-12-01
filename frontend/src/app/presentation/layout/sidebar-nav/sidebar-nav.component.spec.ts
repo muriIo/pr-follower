@@ -11,6 +11,26 @@ import { AuthStore } from '../../../application/stores/auth.store';
 import { SidebarNavComponent } from './sidebar-nav.component';
 
 describe('SidebarNavComponent', () => {
+  it('shows the version it was built from beside the name, quietly', () => {
+    TestBed.configureTestingModule({
+      imports: [SidebarNavComponent],
+      providers: [
+        AuthStore,
+        { provide: AUTH_GATEWAY, useValue: { fetchCurrentUser: async () => null, startSignIn: vi.fn(), consumeAuthError: () => null, logout: vi.fn() } },
+        { provide: PULL_REQUEST_GATEWAY, useValue: { fetchWorkspace: async () => null } },
+        { provide: LIVE_EVENT_GATEWAY, useValue: { connect: () => () => undefined } },
+        { provide: TRANSLATION_GATEWAY, useValue: { loadDictionary: async () => ({}) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(SidebarNavComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const version = el.querySelector('.pf-brand .pf-brand-version')!;
+    expect(version.textContent!.trim()).toBe('dev'); // a test build carries no release version
+    expect(version.getAttribute('title')).toBeTruthy();
+  });
+
   it('renders brand, SSE live connection status, perspective buttons, switches locale, and triggers logout', async () => {
     TestBed.configureTestingModule({
       imports: [SidebarNavComponent],

@@ -35,6 +35,7 @@ No P1 item is open. In order of value:
 - [x] Following or unfollowing a repository shows that it is under way on its button ("Importando PRs..." with a spinner, the button disabled) until GitHub answers; it used to show nothing during the backfill.
 - [x] The import screen shows the server's code and GitHub's explanation (rate limit with the time it lifts, permission refused, GitHub unavailable, access expired, refused) instead of "Could not reach GitHub" for everything (ADR-0013).
 - [x] The import screen lists the repositories already followed first, each group alphabetically, so a large organization needs no search to find them (2026-12-01). The order is fixed when the list loads: following or unfollowing a row does not move it under the cursor; the next listing (switching account, reopening the screen) re-sorts.
+- [x] The panel shows the version it was built from beside its name, dimmed (2026-12-01): the release workflow passes the tag's version to the panel image (`--build-arg VERSION`, baked in with `ng build --define`, only a version-like value accepted); a release reads `v0.3.0`, a build of a commit shows the commit, anything else `dev`. The API does not report its own version: both images ship from the same tag.
 - [ ] **P2** Not verified against real GitHub yet: a `push` delivery that fails without the app credentials and a follower's token, then passes on **Redeliver** (covered by the `*Redeliver*` tests only).
 
 ## 3. PR state from GitHub

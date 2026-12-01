@@ -30,9 +30,11 @@ dev:
 dev-down:
 	docker compose -f docker-compose.local.yml down
 
+VERSION ?= dev
+
 docker-build:
 	docker build -t pr-follower-api backend
-	docker build -t pr-follower-panel frontend
+	docker build --build-arg VERSION=$(VERSION) -t pr-follower-panel frontend
 
 adr-check:
 	@echo "==> Validating Architecture Decision Records (docs/adr/) compliance..."

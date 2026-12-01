@@ -296,7 +296,7 @@ To run a published release, copy its images into ECR instead of building. Take t
 ```bash
 aws ecr get-login-password | docker login --username AWS --password-stdin $REGISTRY
 docker build --platform linux/amd64 -t $REGISTRY/$APP-api:$TAG   backend
-docker build --platform linux/amd64 -t $REGISTRY/$APP-panel:$TAG frontend
+docker build --platform linux/amd64 --build-arg VERSION=$TAG -t $REGISTRY/$APP-panel:$TAG frontend
 docker push $REGISTRY/$APP-api:$TAG
 docker push $REGISTRY/$APP-panel:$TAG
 ```

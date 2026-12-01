@@ -41,6 +41,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; font-size: inherit; }
 /* Sidebar */
 .pf-brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .pf-brand svg { color: var(--text-2); }
+.pf-brand-version { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--text-3); }
 .pf-section { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); }
 .pf-nav-group { display: flex; flex-direction: column; gap: 2px; }
 .pf-nav-group .pf-section { padding: 0 8px 8px; }

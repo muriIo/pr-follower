@@ -8,6 +8,7 @@
         <path d="M4 5.25v5.5M12 10.75V7a2.5 2.5 0 0 0-2.5-2.5H8"></path>
       </svg>
       <span class="pf-brand-name">{{ 'app.brand' | t }}</span>
+      <span class="pf-brand-version" [attr.title]="'app.version' | t">{{ version }}</span>
       <app-notification-bell />
     </div>
     <div class="pf-live" role="status">
