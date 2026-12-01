@@ -500,7 +500,7 @@ Build and push. Run `make check` first, and commit if you want a clean tag.
 ```bash
 export TAG=$(git -C "$REPO" rev-parse --short=12 HEAD)$(git -C "$REPO" diff --quiet HEAD || echo "-dirty$(date +%s)")
 docker build -t $REGISTRY/$APP-api:$TAG   "$REPO/backend"
-docker build -t $REGISTRY/$APP-panel:$TAG "$REPO/frontend"
+docker build --build-arg VERSION=$TAG -t $REGISTRY/$APP-panel:$TAG "$REPO/frontend"
 docker push $REGISTRY/$APP-api:$TAG
 docker push $REGISTRY/$APP-panel:$TAG
 ```
@@ -831,7 +831,7 @@ These rehearse the operations you will do on AWS, using the same commands.
 ```bash
 export TAG=$(git -C "$REPO" rev-parse --short=12 HEAD)$(git -C "$REPO" diff --quiet HEAD || echo "-dirty$(date +%s)")
 docker build -t $REGISTRY/$APP-api:$TAG   "$REPO/backend"
-docker build -t $REGISTRY/$APP-panel:$TAG "$REPO/frontend"
+docker build --build-arg VERSION=$TAG -t $REGISTRY/$APP-panel:$TAG "$REPO/frontend"
 docker push $REGISTRY/$APP-api:$TAG
 docker push $REGISTRY/$APP-panel:$TAG
 

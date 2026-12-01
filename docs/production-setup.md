@@ -329,13 +329,14 @@ git status --short          # must print nothing: the tag has to name exactly th
 make check
 TAG=$(git rev-parse --short=12 HEAD)
 docker build --platform linux/amd64 -t REGISTRY/pr-follower-api:$TAG   backend
-docker build --platform linux/amd64 -t REGISTRY/pr-follower-panel:$TAG frontend
+docker build --platform linux/amd64 --build-arg VERSION=$TAG -t REGISTRY/pr-follower-panel:$TAG frontend
 docker push REGISTRY/pr-follower-api:$TAG
 docker push REGISTRY/pr-follower-panel:$TAG
 ```
 
 - Match `--platform` to the server (`linux/arm64` on Graviton or Ampere). `make docker-build` builds the same two images for your machine's platform, tagged `latest`, which is fine for local tries but not for deploys.
 - Give both images the same tag and deploy by that immutable tag, never `latest`.
+- `VERSION` is what the panel shows beside its name (here the commit; a release shows `v0.3.0`). Without it the panel says `dev`.
 
 ## 8. Set up the TLS proxy
 
