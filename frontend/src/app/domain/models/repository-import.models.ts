@@ -64,13 +64,24 @@ export class RepositoryImportError extends Error {
   }
 }
 
+/**
+ * The repositories matching the query, the pinned ones first (by default those followed), each group
+ * alphabetically. Followed repositories at the top spare a search through a large organization.
+ * `pinned` (GitHub repository ids) lets a caller fix the order, so a row does not jump the moment it
+ * is followed or unfollowed.
+ */
 export function filterImportableRepositories(
   repositories: readonly ImportableRepository[],
   query: string,
+  pinned?: ReadonlySet<number>,
 ): readonly ImportableRepository[] {
   const needle = query.trim().toLowerCase();
+  const isPinned = (r: ImportableRepository): boolean => (pinned ? pinned.has(r.githubRepoId) : r.followed);
   return repositories
     .filter((r) => needle === '' || r.fullName.toLowerCase().includes(needle))
     .slice()
-    .sort((a, b) => a.fullName.toLowerCase().localeCompare(b.fullName.toLowerCase()));
+    .sort(
+      (a, b) =>
+        Number(isPinned(b)) - Number(isPinned(a)) || a.fullName.toLowerCase().localeCompare(b.fullName.toLowerCase()),
+    );
 }

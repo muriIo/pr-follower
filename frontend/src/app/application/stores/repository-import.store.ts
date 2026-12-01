@@ -27,11 +27,18 @@ export class RepositoryImportStore {
   /** What GitHub said and, for a limit, when to come back: the `{detail}` and `{time}` of the message. */
   readonly errorParams = signal<{ readonly detail: string; readonly time: string }>({ detail: '', time: '' });
   private readonly pending = signal<ReadonlySet<number>>(new Set());
+  /**
+   * The repositories followed when the list was loaded (GitHub ids): they stay at the top, so
+   * following or unfollowing a row does not move it under the cursor. The next listing re-sorts.
+   */
+  private readonly followedAtLoad = signal<ReadonlySet<number>>(new Set());
 
   readonly selectedAccount = computed(
     () => this.accounts().find((a) => a.installationId === this.selectedInstallationId()) ?? null,
   );
-  readonly visibleRepositories = computed(() => filterImportableRepositories(this.repositories(), this.query()));
+  readonly visibleRepositories = computed(() =>
+    filterImportableRepositories(this.repositories(), this.query(), this.followedAtLoad()),
+  );
 
   private preferredInstallationId: number | null = null;
   private listing: AbortController | null = null;
@@ -89,6 +96,7 @@ export class RepositoryImportStore {
       if (controller.signal.aborted) {
         return;
       }
+      this.followedAtLoad.set(new Set(repositories.filter((r) => r.followed).map((r) => r.githubRepoId)));
       this.repositories.set(repositories);
       this.status.set('ready');
     } catch (err) {
