@@ -1,5 +1,6 @@
 {
   "app.brand": "PR Follower",
+  "app.version": "Versão do PR Follower em execução",
   "app.perspectives": "Perspectivas",
   "nav.inbox": "Minha Vez (CODEOWNERS)",
   "nav.radar": "Radar Dependabot",

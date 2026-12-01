@@ -57,6 +57,7 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   'notifications.unfollowed': 'Você não acompanha mais {repo}.',
   'notifications.prGone': 'O PR #{pr} não está mais aberto.',
   'app.brand': 'PR Follower',
+  'app.version': 'Versão do PR Follower em execução',
   'app.perspectives': 'Perspectivas',
   'nav.inbox': 'Minha Vez (CODEOWNERS)',
   'nav.radar': 'Radar Dependabot',
