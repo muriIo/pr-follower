@@ -312,6 +312,8 @@
   "owners.voce": "You own changed files",
   "owners.approvedBy": "Approved by {login}",
   "owners.others": "The changed files have other owners",
+  "inbox.mute.ownPr": "✍️ Your PR",
+  "inbox.mute.ownPrTip": "You wrote it: another owner of the files reviews it.",
   "inbox.mute.teammate": "✅ Team already approved ({login})",
   "inbox.mute.teammateTip": "A teammate's approval makes your review unnecessary.",
   "inbox.mute.author": "⏳ Waiting on the author (you commented on the current SHA)",

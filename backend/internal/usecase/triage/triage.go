@@ -263,6 +263,7 @@ func (uc *UseCase) GetWorkspaceSnapshot(ctx context.Context, userID uint64) (*Wo
 			ApprovedByMeSHA:       facts.ApprovedByMeSHA,
 			TeammateApprovedAtSHA: facts.TeammateApprovedAtSHA,
 			UserActedAtSHA:        facts.UserActedAtSHA,
+			ReaderLogin:           reader.Login,
 		})
 		if st.TurnState == entity.TurnStateTeammateApproved {
 			st.ApprovedByLogin = facts.TeammateApprovedBy

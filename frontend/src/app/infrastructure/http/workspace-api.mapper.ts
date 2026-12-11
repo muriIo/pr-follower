@@ -70,7 +70,8 @@ export interface ApiUserPrStateDto {
     | 'TEAMMATE_APPROVED'
     | 'APPROVED_BY_ME'
     | 'SNOOZED'
-    | 'MERGED_OR_CLOSED';
+    | 'MERGED_OR_CLOSED'
+    | 'AUTHORED_BY_ME';
   readonly team_already_approved: boolean;
   readonly approved_by_login?: string;
   readonly snoozed_until_condition?: string;
@@ -475,7 +476,10 @@ function mapInboxPrToModel(
   let muteBadge: I18nText | undefined;
   let muteTip: I18nText | undefined;
   if (!isActionable) {
-    if (st.turn_state === 'TEAMMATE_APPROVED' && approvedBy) {
+    if (st.turn_state === 'AUTHORED_BY_ME') {
+      muteBadge = { key: 'inbox.mute.ownPr' };
+      muteTip = { key: 'inbox.mute.ownPrTip' };
+    } else if (st.turn_state === 'TEAMMATE_APPROVED' && approvedBy) {
       muteBadge = { key: 'inbox.mute.teammate', params: { login: approvedBy } };
       muteTip = { key: 'inbox.mute.teammateTip' };
     } else if (st.turn_state === 'WAITING_ON_AUTHOR') {

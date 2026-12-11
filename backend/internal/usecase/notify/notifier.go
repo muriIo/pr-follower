@@ -320,5 +320,6 @@ func turnOf(user entity.User, repo entity.Repository, pr entity.PullRequest, f p
 		ApprovedByMeSHA:       facts.ApprovedByMeSHA,
 		TeammateApprovedAtSHA: facts.TeammateApprovedAtSHA,
 		UserActedAtSHA:        facts.UserActedAtSHA,
+		ReaderLogin:           user.Login,
 	})
 }

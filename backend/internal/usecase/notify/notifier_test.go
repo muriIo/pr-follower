@@ -167,6 +167,27 @@ func TestNotifier_MyOwnActionsDoNotNotifyMe(t *testing.T) {
 	}
 }
 
+func TestNotifier_MyOwnPRIsNeverMyTurn(t *testing.T) {
+	t.Parallel()
+	w := newWorld()
+	n := w.notifier()
+	pass(t, n)
+
+	pr := w.openPR(2, "s2")
+	pr.AuthorLogin = "alice" // alice wrote it and owns its files
+	w.event("pr.opened", 2, "dependabot[bot]")
+	pass(t, n)
+	pr.HeadSHA = "s3"
+	w.event("pr.synchronize", 2, "bob") // a teammate pushes to her branch
+	pass(t, n)
+	if got := w.of(alice); len(got) != 0 {
+		t.Fatalf("nobody asks alice to review her own PR: %+v", got)
+	}
+	if watch := w.mem.watches[key(alice, 2)]; watch.Turn != entity.TurnStateAuthoredByMe {
+		t.Fatalf("her own PR is watched as hers: %+v", watch)
+	}
+}
+
 func TestNotifier_ReasonsFollowTheTurn(t *testing.T) {
 	t.Parallel()
 	w := newWorld()

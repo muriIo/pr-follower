@@ -92,6 +92,8 @@ const (
 	TurnStateApprovedByMe     TurnState = "APPROVED_BY_ME"
 	TurnStateSnoozed          TurnState = "SNOOZED"
 	TurnStateMergedOrClosed   TurnState = "MERGED_OR_CLOSED"
+	// TurnStateAuthoredByMe: the reader wrote the PR, so it is never theirs to review.
+	TurnStateAuthoredByMe TurnState = "AUTHORED_BY_ME"
 )
 
 type SnoozeCondition string
