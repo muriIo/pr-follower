@@ -66,6 +66,7 @@ The turn is **derived when the workspace is read**, not stored. The stored facts
 ```mermaid
 stateDiagram-v2
     [*] --> HiddenGate: opened (draft / CI failing / conflicts)
+    [*] --> AuthoredByMe: I wrote it (never my turn to review)
     HiddenGate --> WaitingOnMe: CI green, ready, touches my owned files
     WaitingOnMe --> TeammateApproved: fellow owner approves
     WaitingOnMe --> WaitingOnAuthor: I comment or request changes
@@ -75,6 +76,7 @@ stateDiagram-v2
     WaitingOnMe --> ApprovedByMe: I approve
     ApprovedByMe --> MergedOrClosed: merged / closed
     TeammateApproved --> MergedOrClosed: merged / closed
+    AuthoredByMe --> MergedOrClosed: merged / closed
 ```
 
 ## 5. UX (Hive-inspired)

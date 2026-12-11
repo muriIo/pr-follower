@@ -369,6 +369,8 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   "owners.voce": "Você é dono de arquivos alterados",
   "owners.approvedBy": "Aprovado por {login}",
   "owners.others": "Os arquivos alterados têm outros donos",
+  "inbox.mute.ownPr": "✍️ Seu PR",
+  "inbox.mute.ownPrTip": "Você é o autor: a revisão fica com outro dono dos arquivos.",
   "inbox.mute.teammate": "✅ Time já aprovou ({login})",
   "inbox.mute.teammateTip": "A aprovação de um colega do seu time dispensa a sua revisão.",
   "inbox.mute.author": "⏳ Aguardando Autor (você comentou no SHA atual)",

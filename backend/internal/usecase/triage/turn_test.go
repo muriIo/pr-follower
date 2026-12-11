@@ -327,3 +327,25 @@ func TestTurn_PropagatesFailuresAndCancellation(t *testing.T) {
 		t.Fatalf("a canceled load stops reading from GitHub, read %d", len(f.syncer.asUser))
 	}
 }
+
+func TestTurn_MyOwnPRIsNeverMyTurnToReview(t *testing.T) {
+	t.Parallel()
+	mine := openPR(1, func(pr *entity.PullRequest) { pr.AuthorLogin = "Murilo" })
+	f := newTurnFixture(mine, openPR(2))
+	f.changes(1, "sha1", "src/app/cart.ts") // I wrote it and I own its files
+	f.changes(2, "sha1", "src/app/cart.ts")
+
+	snap := f.snapshot(t)
+	if got := ids(snap.InboxWaitingOnMe); !slices.Equal(got, []uint64{2}) {
+		t.Fatalf("my turn = %v, want only alice's PR 2", got)
+	}
+	if got := ids(snap.InboxDimmed); !slices.Equal(got, []uint64{1}) {
+		t.Fatalf("dimmed = %v, want my own PR 1", got)
+	}
+	if st := snap.InboxDimmed[0].UserState; st.TurnState != entity.TurnStateAuthoredByMe || len(st.OwnedFilesChanged) != 1 {
+		t.Fatalf("my own PR is marked as mine, with the files I own: %+v", st)
+	}
+	if snap.Seats[0].WaitingOnMeCount != 1 {
+		t.Fatalf("the seat counts only PRs waiting on my review: %+v", snap.Seats[0])
+	}
+}

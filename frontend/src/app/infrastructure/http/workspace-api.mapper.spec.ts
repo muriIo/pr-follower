@@ -571,6 +571,17 @@ describe('workspace-api.mapper', () => {
       expect(gate({ ci_status: 'PENDING' }).muteBadge).toEqual({ key: 'inbox.mute.ci' });
       expect(gate({ is_draft: true }).muteBadge).toEqual({ key: 'inbox.mute.draft' });
     });
+
+    it('dims a PR I wrote: it is never mine to review, even when it is a draft', () => {
+      const own = (extra: Record<string, unknown>) =>
+        map({ seats: [seat([])], inbox_dimmed: [{ pull_request: pr(2, extra), user_state: state('AUTHORED_BY_ME', 1) }] })[0];
+
+      const ready = own({});
+      expect(ready).toMatchObject({ turn: false, owners: 'voce', ownFiles: 1 });
+      expect(ready.muteBadge).toEqual({ key: 'inbox.mute.ownPr' });
+      expect(ready.muteTip).toEqual({ key: 'inbox.mute.ownPrTip' });
+      expect(own({ is_draft: true }).muteBadge).toEqual({ key: 'inbox.mute.ownPr' });
+    });
   });
 
   describe('PR identity: the unique id is the key and the API handle, the GitHub number is only for display', () => {
