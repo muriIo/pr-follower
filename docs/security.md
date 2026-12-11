@@ -46,6 +46,14 @@ Checked by hand and found sound: session cookies are `HttpOnly`, `SameSite=Lax` 
 | `math-random-used` | `backend/internal/infrastructure/resilience/backoff.go` | Retry jitter only; nothing secret or guessable depends on it. |
 | `GHSA-fc5q-39xc-vjpf` (OSV, picomatch ≤ 4.0.7 ReDoS) | [`osv-scanner.toml`](../osv-scanner.toml), until 2026-12-17 | No fixed release yet. Build-time only (Angular CLI, Vite, Vitest, Sass); not in the panel image, and it matches only globs from the build configuration, never user input. The ignore expires so the scan fails again to re-check for a fix. |
 
+### Fixed since
+
+New advisories against unchanged dependencies, caught by the scan on PRs and the weekly run.
+
+| Found | Finding | Fix |
+|---|---|---|
+| 2026-12-11 | Go standard library 1.27.4: `GO-2026-7037`, `-7038`, `-7039`, `-7049`, `-7051`, `-7052` (excessive allocation or CPU in `net/http`, `net/http/httputil`, `mime/multipart`, `encoding/json` and IDNA; an HTTPS-proxy HTTP/2 connection pooled under the wrong authority). | Go bumped from 1.27.4 to 1.27.5 (`go.mod`, `backend/Dockerfile`). |
+
 ## Release supply chain
 
 Every release image (`.github/workflows/release.yml`) carries:
