@@ -24,7 +24,9 @@ services:
       retries: 10
 
   api:
-    image: golang:1.27-alpine
+    # Same Go as backend/go.mod and backend/Dockerfile: the image sets GOTOOLCHAIN=local, so an
+    # older Go refuses to build instead of downloading the newer one.
+    image: golang:1.27.5-alpine
     network_mode: service:postgres
     working_dir: /app
     # Migrations run on startup (embedded goose). Restart the service to pick up Go changes:
