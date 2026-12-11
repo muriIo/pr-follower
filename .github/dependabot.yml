@@ -33,3 +33,8 @@ updates:
     target-branch: develop
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      # Odd Node majors never become LTS, and Angular supports only LTS lines (^22.22 || ^24.15 || >=26).
+      # Even majors still arrive; bump the Dockerfile, CI's node-version and compose together.
+      - dependency-name: node
+        versions: [">= 25, < 26", ">= 27, < 28", ">= 29, < 30"]
