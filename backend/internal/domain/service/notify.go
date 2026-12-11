@@ -2,6 +2,7 @@ package service
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,9 @@ func DecideNotifications(c NotificationChange) []entity.Notification {
 		return []entity.Notification{n}
 	}
 	if n, ok := turnNotification(c); ok {
+		return []entity.Notification{n}
+	}
+	if n, ok := authorNotification(c); ok {
 		return []entity.Notification{n}
 	}
 	if n, ok := riskNotification(c); ok {
@@ -83,6 +87,32 @@ func turnNotification(c NotificationChange) (entity.Notification, bool) {
 		}
 	}
 	return newNotification(c, entity.NotificationKindTurn, reason, c.After.HeadSHA), true
+}
+
+// authorReasons words each author-turn reason as a notification.
+var authorReasons = map[entity.AuthorTurnReason]entity.NotificationReason{
+	entity.AuthorTurnChangesRequested:  entity.NotificationReasonChangesRequested,
+	entity.AuthorTurnReviewerCommented: entity.NotificationReasonReviewerCommented,
+	entity.AuthorTurnCIFailed:          entity.NotificationReasonOwnCIFailed,
+	entity.AuthorTurnConflicts:         entity.NotificationReasonConflicts,
+	entity.AuthorTurnReadyToMerge:      entity.NotificationReasonReadyToMerge,
+}
+
+// authorNotification: a PR the user wrote came back to them for a reason it did not have on this
+// commit before. A new commit starts clean, so CI failing again on it is news.
+func authorNotification(c NotificationChange) (entity.Notification, bool) {
+	var known []entity.AuthorTurnReason
+	if c.Before != nil && c.Before.HeadSHA == c.After.HeadSHA {
+		known = c.Before.AuthorTurn
+	}
+	for _, r := range c.After.AuthorTurn { // most pressing first
+		if !slices.Contains(known, r) {
+			if reason, ok := authorReasons[r]; ok {
+				return newNotification(c, entity.NotificationKindAuthor, reason, c.After.HeadSHA), true
+			}
+		}
+	}
+	return entity.Notification{}, false
 }
 
 func riskNotification(c NotificationChange) (entity.Notification, bool) {

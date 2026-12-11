@@ -79,12 +79,14 @@ stateDiagram-v2
     AuthoredByMe --> MergedOrClosed: merged / closed
 ```
 
+A PR the reader wrote is never `WaitingOnMe`: it is `AuthoredByMe`. It comes back to its author as the **author's turn** when `service.AuthorTurnReasons` finds a reason on the head commit (changes requested, a reviewer's comment after the author's last reply, CI failing, conflicts, or approved and mergeable); the snapshot lists those in `inbox_author_turn`, whoever owns the files, and the notifier sends an `author` notification for each reason new on the head commit.
+
 ## 5. UX (Hive-inspired)
 
 Visual source of truth: `design/references/` (Claude Design export; tokens ported to `frontend/src/styles.css`). Low mental load first: dim what isn't actionable, act in one click, cancel anything slow.
 
 - **Sidebar perspectives:**
-  - **Minha Vez** (CODEOWNERS inbox): PRs in `WaitingOnMe`, with toggles to peek at dimmed ones (teammate approved, waiting on author, draft).
+  - **Minha Vez** (CODEOWNERS inbox): PRs in `WaitingOnMe`, then "Sua vez como autor" (the user's own PRs back in their hands, with why), with toggles to peek at dimmed ones (teammate approved, waiting on author, draft, the user's own PR with its reviewers).
   - **Radar Dependabot:** open Dependabot PRs grouped by verdict (safe to batch merge / review blast radius / breaking), with "approve & merge selected".
   - **Seats de Repositórios:** one live tile per followed repo: open PRs, CI pulse, Dependabot queue.
   - **Linha do Tempo:** live webhook activity across followed repos.

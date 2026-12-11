@@ -44,10 +44,13 @@ type RepoSeat struct {
 }
 
 type WorkspaceSnapshot struct {
-	InboxWaitingOnMe []InboxItem      `json:"inbox_waiting_on_me"`
-	InboxDimmed      []InboxItem      `json:"inbox_dimmed"`
-	DependabotPRs    []DependabotItem `json:"dependabot_prs"`
-	Seats            []RepoSeat       `json:"seats"`
+	InboxWaitingOnMe []InboxItem `json:"inbox_waiting_on_me"`
+	InboxDimmed      []InboxItem `json:"inbox_dimmed"`
+	// InboxAuthorTurn holds the PRs the user wrote that are back in their hands (changes
+	// requested, a reviewer's comment, CI failing, conflicts, ready to merge), whoever owns the files.
+	InboxAuthorTurn []InboxItem      `json:"inbox_author_turn"`
+	DependabotPRs   []DependabotItem `json:"dependabot_prs"`
+	Seats           []RepoSeat       `json:"seats"`
 	// OwnershipPendingPRIDs are PRs whose changed files are not known for their head commit yet,
 	// so nobody can say whether they touch the user's files. They are never shown as a turn.
 	OwnershipPendingPRIDs []uint64 `json:"ownership_pending_pr_ids"`
@@ -174,6 +177,7 @@ func (uc *UseCase) GetWorkspaceSnapshot(ctx context.Context, userID uint64) (*Wo
 	snapshot := &WorkspaceSnapshot{
 		InboxWaitingOnMe:      []InboxItem{},
 		InboxDimmed:           []InboxItem{},
+		InboxAuthorTurn:       []InboxItem{},
 		DependabotPRs:         []DependabotItem{},
 		Seats:                 make([]RepoSeat, 0, len(repos)),
 		OwnershipPendingPRIDs: []uint64{},
@@ -227,6 +231,11 @@ func (uc *UseCase) GetWorkspaceSnapshot(ctx context.Context, userID uint64) (*Wo
 		if st.IsSnoozedFor(pr.HeadSHA, pr.CIStatus) {
 			st.TurnState = entity.TurnStateSnoozed
 			snapshot.InboxDimmed = append(snapshot.InboxDimmed, InboxItem{PullRequest: pr, UserState: st})
+			continue
+		}
+		if reasons := service.AuthorTurnReasons(reviewsByPR[pr.ID], pr, reader.Login); len(reasons) > 0 {
+			st.TurnState, st.AuthorTurn = entity.TurnStateAuthoredByMe, reasons
+			snapshot.InboxAuthorTurn = append(snapshot.InboxAuthorTurn, InboxItem{PullRequest: pr, UserState: st})
 			continue
 		}
 		if seat == nil || seat.Repository.CodeownersStatus != entity.CodeownersPresent {

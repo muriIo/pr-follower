@@ -78,6 +78,38 @@ describe('WorkspaceStore (Clean Architecture Reactive Signal Store)', () => {
     expect(store.drawer()!.blasts.length).toBe(7);
   });
 
+  it('lists my own PRs back in my hands in their own section and counts them in Minha Vez', () => {
+    const { prGateway, sseGateway } = createFakeGateways();
+    TestBed.configureTestingModule({
+      providers: [
+        ActionCancellationManager,
+        WorkspaceStore,
+        { provide: PULL_REQUEST_GATEWAY, useValue: prGateway },
+        { provide: LIVE_EVENT_GATEWAY, useValue: sseGateway },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    const locale = TestBed.inject(LocaleStore);
+    loadWorkspaceFixture(store);
+    const base = store.prs().find((p) => !p.dep && p.turn)!;
+    store.prs.set([
+      ...store.prs(),
+      {
+        ...base, id: 900, number: 900, turn: false, merge: 'conflict', muteBadge: undefined, muteTip: undefined,
+        authorTurn: [{ key: 'inbox.authorTurn.changes_requested' }, { key: 'inbox.authorTurn.conflicts' }],
+      },
+    ]);
+
+    expect(store.navCounts().inbox).toBe(3);
+    const cards = store.authorTurnInboxCards();
+    expect(cards.map((c) => c.id)).toEqual([900]);
+    expect(cards[0].authorBadges).toEqual([locale.translate('inbox.authorTurn.changes_requested'), locale.translate('inbox.authorTurn.conflicts')]);
+    expect(cards[0].mergeLabel).toBe(locale.translate('inbox.conflicts'));
+    expect(store.activeInboxCards().some((c) => c.id === 900)).toBe(false);
+    expect(store.mutedInboxCards().some((c) => c.id === 900)).toBe(false);
+    expect(store.activeInboxCards()[0].mergeLabel).toBe(locale.translate('inbox.noConflicts'));
+  });
+
   it('executes PR approval, squash merge, loadWorkspace from API, and supports cooperative cancellation', async () => {
     const { prGateway, sseGateway } = createFakeGateways();
     const fetchWorkspaceSpy = vi.spyOn(prGateway, 'fetchWorkspace');

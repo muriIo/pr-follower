@@ -572,6 +572,20 @@ describe('workspace-api.mapper', () => {
       expect(gate({ is_draft: true }).muteBadge).toEqual({ key: 'inbox.mute.draft' });
     });
 
+    it('lists a PR I wrote that is back in my hands with why, and never as dimmed', () => {
+      const back = pr(2, { ci_status: 'FAILURE', mergeable_state: 'CONFLICTING' });
+      const prs = map({
+        seats: [seat([back])],
+        inbox_author_turn: [{ pull_request: back, user_state: state('AUTHORED_BY_ME', 0, { author_turn: ['ci_failed', 'conflicts'] }) }],
+      });
+      expect(prs.length).toBe(1); // listed once, not again from its seat
+      expect(prs[0]).toMatchObject({
+        turn: false,
+        authorTurn: [{ key: 'inbox.authorTurn.ci_failed' }, { key: 'inbox.authorTurn.conflicts' }],
+      });
+      expect(prs[0].muteBadge).toBeUndefined();
+    });
+
     it('dims a PR I wrote: it is never mine to review, even when it is a draft', () => {
       const own = (extra: Record<string, unknown>) =>
         map({ seats: [seat([])], inbox_dimmed: [{ pull_request: pr(2, extra), user_state: state('AUTHORED_BY_ME', 1) }] })[0];

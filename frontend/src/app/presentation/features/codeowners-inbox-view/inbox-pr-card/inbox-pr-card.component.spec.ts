@@ -20,6 +20,8 @@ describe('InboxPrCardComponent', () => {
       claim: 'Assumido por @murilo',
       badge: '✅ Você aprovou',
       badgeTip: '',
+      mergeLabel: 'Com conflitos',
+      authorBadges: ['✋ Pediram mudanças'],
     };
 
     TestBed.configureTestingModule({ imports: [InboxPrCardComponent] });
@@ -33,6 +35,8 @@ describe('InboxPrCardComponent', () => {
     expect(btn).toBeTruthy();
     expect(btn.textContent).toContain('arvore/hive-web #142');
     expect(btn.textContent).toContain('🎯 Toca apenas 1 arquivo seu');
+    expect(btn.textContent).toContain('Com conflitos');
+    expect(btn.textContent).toContain('✋ Pediram mudanças');
 
     btn.click();
     expect(selectSpy).toHaveBeenCalledWith(9142);

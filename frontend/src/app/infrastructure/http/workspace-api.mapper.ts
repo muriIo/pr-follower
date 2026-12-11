@@ -76,6 +76,7 @@ export interface ApiUserPrStateDto {
   readonly approved_by_login?: string;
   readonly snoozed_until_condition?: string;
   readonly owned_files_changed?: readonly ApiChangedFileDto[];
+  readonly author_turn?: readonly ('changes_requested' | 'reviewer_commented' | 'ci_failed' | 'conflicts' | 'ready_to_merge')[];
 }
 
 export interface ApiCheckRunDto {
@@ -191,6 +192,7 @@ export interface ApiWorkspaceResponseDto {
   readonly snapshot?: {
     readonly inbox_waiting_on_me?: readonly { pull_request: ApiPullRequestDto; user_state: ApiUserPrStateDto }[];
     readonly inbox_dimmed?: readonly { pull_request: ApiPullRequestDto; user_state: ApiUserPrStateDto }[];
+    readonly inbox_author_turn?: readonly { pull_request: ApiPullRequestDto; user_state: ApiUserPrStateDto }[];
     readonly dependabot_prs?: readonly {
       pull_request: ApiPullRequestDto;
       analysis?: ApiDependabotAnalysisDto;
@@ -271,6 +273,18 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
       silencedMap[mapped.id] =
         item.user_state.snoozed_until_condition === 'UNTIL_CI_GREEN' ? { key: 'silenced.ci' } : { key: 'silenced.commit' };
     }
+  }
+
+  // My own PRs back in my hands: never dimmed, they are mine to act on as the author.
+  for (const item of snapshot.inbox_author_turn ?? []) {
+    listed.add(item.pull_request.id);
+    const mapped = mapInboxPrToModel(item.pull_request, item.user_state, false, repoRulesMap, codeownersOf(item.pull_request.repository_name));
+    prs.push({
+      ...mapped,
+      muteBadge: undefined,
+      muteTip: undefined,
+      authorTurn: (item.user_state.author_turn ?? []).map((reason) => ({ key: `inbox.authorTurn.${reason}` })),
+    });
   }
 
   for (const item of snapshot.dependabot_prs ?? []) {

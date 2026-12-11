@@ -142,6 +142,8 @@ export interface PullRequestItem {
   readonly claim?: I18nText;
   readonly approvedBy?: string;
   readonly muteBadge?: I18nText;
+  /** Why a PR the user wrote is back in their hands, most pressing first (Sua vez como autor). */
+  readonly authorTurn?: readonly I18nText[];
   readonly muteTip?: I18nText;
   readonly why: I18nText;
   readonly files: readonly ChangedFileItem[];

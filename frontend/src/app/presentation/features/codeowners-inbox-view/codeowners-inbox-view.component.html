@@ -26,6 +26,19 @@
   </section>
 }
 
+@if (store.authorTurnInboxCards().length > 0) {
+  <section class="pf-group">
+    <h2 class="pf-section">
+      {{ 'inbox.authorSection' | t }} — {{ store.authorTurnInboxCards().length }}
+    </h2>
+    <div class="pf-cards">
+      @for (p of store.authorTurnInboxCards(); track p.id) {
+        <app-inbox-pr-card [card]="p" (selected)="store.openPr($event)" />
+      }
+    </div>
+  </section>
+}
+
 @if (store.showMuted() && store.mutedInboxCards().length > 0) {
   <section class="pf-group">
     <h2 class="pf-section">
