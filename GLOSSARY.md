@@ -13,8 +13,12 @@ Whose move a PR is waiting on, from one user's point of view, for the PR's curre
 _Avoid_: Status, queue state
 
 **Minha Vez**:
-The set of PRs whose turn is the user's: waiting on their review.
+The set of PRs whose turn is the user's: waiting on their review, or written by them and back in their hands (author's turn). A PR the user wrote is never waiting on their review.
 _Avoid_: Inbox, my queue, waiting on me (in the UI)
+
+**Author's turn**:
+A PR the user wrote that is back in their hands: a reviewer requested changes or commented on its head commit after the author's last reply, its CI fails, it has conflicts, or it is approved and ready to merge. A draft never is. Shown in Minha Vez as "Sua vez como autor".
+_Avoid_: My PRs, authored queue
 
 **Involved PR**:
 A PR the user acted on (approved, requested changes, commented, claimed or merged), until it is merged, closed or handed off. Snoozing does not involve.
@@ -35,7 +39,7 @@ A message to one user that something just became theirs to act on. It is created
 _Avoid_: Alert, event, activity
 
 **Notification kind**:
-What a notification is about: its turn (a PR entered Minha Vez), a high risk (a Dependabot analysis came out Alto Risco), an involved PR (merged or closed, approval dismissed, CI red after approval), or a hand-off. Each kind has its own look and its own on/off switch.
+What a notification is about: its turn (a PR entered Minha Vez), the author's turn (a PR the user wrote came back to them, once per new reason), a high risk (a Dependabot analysis came out Alto Risco), an involved PR (merged or closed, approval dismissed, CI red after approval), or a hand-off. Each kind has its own look and its own on/off switch.
 _Avoid_: Notification type, category
 
 **Delivery channel**:

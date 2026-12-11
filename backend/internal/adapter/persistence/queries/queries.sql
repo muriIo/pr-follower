@@ -452,19 +452,20 @@ ON CONFLICT (user_id) DO UPDATE SET
     updated_at = EXCLUDED.updated_at;
 
 -- name: GetNotificationWatch :one
-SELECT user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk
+SELECT user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk, author_turn
 FROM notification_watches
 WHERE user_id = $1 AND pull_request_id = $2;
 
 -- name: UpsertNotificationWatch :exec
-INSERT INTO notification_watches (user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO notification_watches (user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk, author_turn)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (user_id, pull_request_id) DO UPDATE SET
     repository_id = EXCLUDED.repository_id,
     turn = EXCLUDED.turn,
     head_sha = EXCLUDED.head_sha,
     approved_sha = EXCLUDED.approved_sha,
-    risk = EXCLUDED.risk;
+    risk = EXCLUDED.risk,
+    author_turn = EXCLUDED.author_turn;
 
 -- name: HasNotificationBaseline :one
 SELECT COUNT(*) FROM notification_baselines WHERE user_id = $1 AND repository_id = $2;

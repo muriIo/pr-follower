@@ -489,7 +489,7 @@ func (q *Queries) GetNotificationSettings(ctx context.Context, userID int64) (No
 }
 
 const getNotificationWatch = `-- name: GetNotificationWatch :one
-SELECT user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk
+SELECT user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk, author_turn
 FROM notification_watches
 WHERE user_id = $1 AND pull_request_id = $2
 `
@@ -510,6 +510,7 @@ func (q *Queries) GetNotificationWatch(ctx context.Context, arg GetNotificationW
 		&i.HeadSha,
 		&i.ApprovedSha,
 		&i.Risk,
+		&i.AuthorTurn,
 	)
 	return i, err
 }
@@ -1869,14 +1870,15 @@ func (q *Queries) UpsertNotificationSettings(ctx context.Context, arg UpsertNoti
 }
 
 const upsertNotificationWatch = `-- name: UpsertNotificationWatch :exec
-INSERT INTO notification_watches (user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO notification_watches (user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk, author_turn)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (user_id, pull_request_id) DO UPDATE SET
     repository_id = EXCLUDED.repository_id,
     turn = EXCLUDED.turn,
     head_sha = EXCLUDED.head_sha,
     approved_sha = EXCLUDED.approved_sha,
-    risk = EXCLUDED.risk
+    risk = EXCLUDED.risk,
+    author_turn = EXCLUDED.author_turn
 `
 
 type UpsertNotificationWatchParams struct {
@@ -1887,6 +1889,7 @@ type UpsertNotificationWatchParams struct {
 	HeadSha       string `json:"head_sha"`
 	ApprovedSha   string `json:"approved_sha"`
 	Risk          string `json:"risk"`
+	AuthorTurn    string `json:"author_turn"`
 }
 
 func (q *Queries) UpsertNotificationWatch(ctx context.Context, arg UpsertNotificationWatchParams) error {
@@ -1898,6 +1901,7 @@ func (q *Queries) UpsertNotificationWatch(ctx context.Context, arg UpsertNotific
 		arg.HeadSha,
 		arg.ApprovedSha,
 		arg.Risk,
+		arg.AuthorTurn,
 	)
 	return err
 }

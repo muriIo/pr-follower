@@ -3,6 +3,7 @@ package notify_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +212,43 @@ func TestNotifier_ReasonsFollowTheTurn(t *testing.T) {
 	pass(t, n)
 	if got := w.of(alice); len(got) != 2 || got[1].Reason != entity.NotificationReasonNewCommit {
 		t.Fatalf("want new_commit after my approval: %+v", got)
+	}
+}
+
+func TestNotifier_MyOwnPRBackInMyHands(t *testing.T) {
+	t.Parallel()
+	w := newWorld()
+	w.repo.CodeownersStatus = entity.CodeownersAbsent // the author's turn needs no CODEOWNERS
+	pr := w.openPR(1, "s1")
+	pr.AuthorLogin = "bob"
+	n := w.notifier()
+	pass(t, n)
+
+	w.reviews[1] = []entity.PullRequestReview{{GitHubReviewID: 5, ReviewerLogin: "alice", State: entity.ReviewChangesRequested, CommitSHA: "s1", SubmittedAt: time.Now()}}
+	w.event("pr.reviewed", 1, "alice")
+	pass(t, n)
+	got := w.of(bob)
+	if len(got) != 1 || got[0].Kind != entity.NotificationKindAuthor || got[0].Reason != entity.NotificationReasonChangesRequested || got[0].CommitSHA != "s1" {
+		t.Fatalf("bob wrote the PR: the change request is his to act on: %+v", got)
+	}
+	if watch := w.mem.watches[key(bob, 1)]; !slices.Equal(watch.AuthorTurn, []entity.AuthorTurnReason{entity.AuthorTurnChangesRequested}) {
+		t.Fatalf("the reason is remembered, so it notifies once: %+v", watch)
+	}
+
+	w.event("pr.reviewed", 1, "alice") // the same review redelivered
+	pass(t, n)
+	if got := w.of(bob); len(got) != 1 {
+		t.Fatalf("a reason that persists is not news: %+v", got)
+	}
+
+	pr.CIStatus = entity.CIStatusFailure
+	w.event("ci.failed", 1, "github-actions[bot]")
+	pass(t, n)
+	if got := w.of(bob); len(got) != 2 || got[1].Reason != entity.NotificationReasonOwnCIFailed {
+		t.Fatalf("CI failing too is new: %+v", got)
+	}
+	if got := w.of(alice); len(got) != 0 {
+		t.Fatalf("alice is not the author: %+v", got)
 	}
 }
 

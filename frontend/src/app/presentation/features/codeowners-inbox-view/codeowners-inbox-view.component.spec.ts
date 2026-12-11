@@ -53,5 +53,14 @@ describe('CodeownersInboxViewComponent', () => {
     toggleBtn.click();
     fixture.detectChanges();
     expect(el.querySelectorAll('app-inbox-pr-card').length).toBe(2);
+    expect(el.textContent).not.toContain('Sua vez como autor');
+
+    const store = TestBed.inject(WorkspaceStore);
+    const base = store.prs().find((p) => !p.dep && p.turn)!;
+    store.prs.set([...store.prs(), { ...base, id: 900, number: 900, turn: false, authorTurn: [{ key: 'inbox.authorTurn.ci_failed' }] }]);
+    fixture.detectChanges();
+    const sections = [...el.querySelectorAll('h2.pf-section')].map((h) => h.textContent!.trim());
+    expect(sections[1]).toBe('Sua vez como autor — 1');
+    expect(el.textContent).toContain('CI falhando');
   });
 });

@@ -349,3 +349,63 @@ func TestTurn_MyOwnPRIsNeverMyTurnToReview(t *testing.T) {
 		t.Fatalf("the seat counts only PRs waiting on my review: %+v", snap.Seats[0])
 	}
 }
+
+func TestTurn_MyOwnPRBackInMyHandsHasItsOwnSection(t *testing.T) {
+	t.Parallel()
+	author := func(pr *entity.PullRequest) { pr.AuthorLogin = "murilo" }
+	f := newTurnFixture(
+		openPR(1, author, func(pr *entity.PullRequest) { pr.CIStatus = entity.CIStatusFailure }), // CI red: mine to fix
+		openPR(2, author), // with its reviewers
+		openPR(3, author), // a reviewer asked for changes
+		openPR(4, author, func(pr *entity.PullRequest) { pr.CIStatus = entity.CIStatusFailure; pr.IsDraft = true }),
+		openPR(5, func(pr *entity.PullRequest) { pr.CIStatus = entity.CIStatusFailure }), // alice's
+	)
+	f.changes(2, "sha1", "src/app/cart.ts")
+	f.reviewed(3, "bia", entity.ReviewChangesRequested, "sha1")
+	// PR 1 and 3 touch nobody's files and their files are not even known: the author's turn needs neither.
+
+	snap := f.snapshot(t)
+	if got := ids(snap.InboxAuthorTurn); !slices.Equal(got, []uint64{1, 3}) {
+		t.Fatalf("author turn = %v, want my PRs 1 and 3", got)
+	}
+	for _, item := range snap.InboxAuthorTurn {
+		want := map[uint64]entity.AuthorTurnReason{1: entity.AuthorTurnCIFailed, 3: entity.AuthorTurnChangesRequested}[item.PullRequest.ID]
+		if st := item.UserState; st.TurnState != entity.TurnStateAuthoredByMe || !slices.Equal(st.AuthorTurn, []entity.AuthorTurnReason{want}) {
+			t.Fatalf("PR %d state = %+v, want reason %s", item.PullRequest.ID, st, want)
+		}
+	}
+	if got := ids(snap.InboxDimmed); !slices.Equal(got, []uint64{2}) {
+		t.Fatalf("dimmed = %v: my PR with its reviewers stays dimmed, and is listed once", got)
+	}
+	if len(snap.InboxWaitingOnMe) != 0 || snap.Seats[0].WaitingOnMeCount != 0 {
+		t.Fatalf("my own PRs are never waiting on my review: %v", ids(snap.InboxWaitingOnMe))
+	}
+	if slices.Contains(snap.OwnershipPendingPRIDs, 1) || slices.Contains(snap.OwnershipPendingPRIDs, 3) {
+		t.Fatalf("a PR in my hands is not pending: %v", snap.OwnershipPendingPRIDs)
+	}
+}
+
+func TestTurn_MyOwnPRComesBackEvenWithoutCodeowners(t *testing.T) {
+	t.Parallel()
+	f := newTurnFixture(openPR(1, func(pr *entity.PullRequest) {
+		pr.AuthorLogin = "murilo"
+		pr.MergeableState = entity.MergeableStateConflicting
+	}))
+	f.repos.repos[0].CodeownersStatus = entity.CodeownersAbsent
+
+	snap := f.snapshot(t)
+	if got := ids(snap.InboxAuthorTurn); !slices.Equal(got, []uint64{1}) {
+		t.Fatalf("author turn = %v, want PR 1", got)
+	}
+}
+
+func TestTurn_ASnoozedOwnPRStaysSnoozed(t *testing.T) {
+	t.Parallel()
+	f := newTurnFixture(openPR(1, func(pr *entity.PullRequest) { pr.AuthorLogin = "murilo"; pr.CIStatus = entity.CIStatusFailure }))
+	f.prs.states[1] = entity.UserPRState{PullRequestID: 1, UserID: 1, SnoozedUntilCondition: entity.SnoozeConditionNextCommit, SnoozedAtSHA: "sha1"}
+
+	snap := f.snapshot(t)
+	if len(snap.InboxAuthorTurn) != 0 || !slices.Equal(ids(snap.InboxDimmed), []uint64{1}) {
+		t.Fatalf("a snooze is the user's choice: author=%v dimmed=%v", ids(snap.InboxAuthorTurn), ids(snap.InboxDimmed))
+	}
+}

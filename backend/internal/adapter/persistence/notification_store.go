@@ -169,6 +169,7 @@ func (s *NotificationStore) GetNotificationWatch(ctx context.Context, userID, pr
 	return &entity.NotificationWatch{
 		UserID: uint64(row.UserID), PullRequestID: uint64(row.PullRequestID), RepositoryID: uint64(row.RepositoryID),
 		Turn: entity.TurnState(row.Turn), HeadSHA: row.HeadSha, ApprovedSHA: row.ApprovedSha, Risk: entity.RiskVerdict(row.Risk),
+		AuthorTurn: splitAuthorTurn(row.AuthorTurn),
 	}, nil
 }
 
@@ -176,7 +177,29 @@ func (s *NotificationStore) SaveNotificationWatch(ctx context.Context, w entity.
 	return s.q.UpsertNotificationWatch(ctx, sqlcgen.UpsertNotificationWatchParams{
 		UserID: int64(w.UserID), PullRequestID: int64(w.PullRequestID), RepositoryID: int64(w.RepositoryID),
 		Turn: string(w.Turn), HeadSha: w.HeadSHA, ApprovedSha: w.ApprovedSHA, Risk: string(w.Risk),
+		AuthorTurn: joinAuthorTurn(w.AuthorTurn),
 	})
+}
+
+// The author's reasons are kept as one comma-separated column, in their order.
+func joinAuthorTurn(reasons []entity.AuthorTurnReason) string {
+	parts := make([]string, len(reasons))
+	for i, r := range reasons {
+		parts[i] = string(r)
+	}
+	return strings.Join(parts, ",")
+}
+
+func splitAuthorTurn(s string) []entity.AuthorTurnReason {
+	if s == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	out := make([]entity.AuthorTurnReason, len(parts))
+	for i, p := range parts {
+		out[i] = entity.AuthorTurnReason(p)
+	}
+	return out
 }
 
 func (s *NotificationStore) HasNotificationBaseline(ctx context.Context, userID, repositoryID uint64) (bool, error) {

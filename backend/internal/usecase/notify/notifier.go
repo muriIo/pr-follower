@@ -274,7 +274,8 @@ func (n *Notifier) readFacts(ctx context.Context, user entity.User, prs []entity
 func (n *Notifier) observe(ctx context.Context, user entity.User, repo entity.Repository, pr entity.PullRequest, f prFacts, before *entity.NotificationWatch) (entity.NotificationWatch, bool) {
 	reviews := f.reviews[pr.ID]
 	facts := service.DeriveReviewFacts(reviews, pr, user.Login)
-	w := entity.NotificationWatch{UserID: user.ID, PullRequestID: pr.ID, RepositoryID: repo.ID, HeadSHA: pr.HeadSHA}
+	w := entity.NotificationWatch{UserID: user.ID, PullRequestID: pr.ID, RepositoryID: repo.ID, HeadSHA: pr.HeadSHA,
+		AuthorTurn: service.AuthorTurnReasons(reviews, pr, user.Login)}
 	if facts.ApprovedByMeSHA != "" && facts.ApprovedByMeSHA == pr.HeadSHA {
 		w.ApprovedSHA = pr.HeadSHA
 	}

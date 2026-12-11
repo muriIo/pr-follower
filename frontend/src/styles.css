@@ -421,6 +421,7 @@ app-notification-list { display: contents; }
 .pf-notif-item { --pf-kind: var(--indigo); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--pf-kind); border-radius: 8px; overflow: hidden; }
 .pf-notif-item.is-unread { background: var(--surface-hover); }
 .pf-notif-turn { --pf-kind: var(--indigo); }
+.pf-notif-author { --pf-kind: var(--emerald); }
 .pf-notif-risk { --pf-kind: var(--rose); }
 .pf-notif-involved { --pf-kind: var(--amber); }
 .pf-notif-open { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; padding: var(--space-3); }

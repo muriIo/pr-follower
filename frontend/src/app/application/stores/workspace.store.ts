@@ -190,6 +190,10 @@ export interface InboxCardViewModel {
   readonly claim?: string;
   readonly badge: string;
   readonly badgeTip: string;
+  /** "Sem conflitos" or "Com conflitos". */
+  readonly mergeLabel: string;
+  /** Why my own PR is back in my hands; empty for anyone else's. */
+  readonly authorBadges: readonly string[];
 }
 
 export interface RadarCardViewModel {
@@ -582,8 +586,14 @@ export class WorkspaceStore {
     return this.openPrs().filter((p) => isActionableTurn(p, silenced, approved));
   });
 
+  /** PRs I wrote that are back in my hands (Sua vez como autor). */
+  readonly authorTurnPrs = computed(() => {
+    const silenced = this.silencedMap();
+    return this.openPrs().filter((p) => Boolean(p.authorTurn?.length) && !silenced[p.id]);
+  });
+
   readonly navCounts = computed(() => ({
-    inbox: this.actionableTurnPrs().length,
+    inbox: this.actionableTurnPrs().length + this.authorTurnPrs().length,
     radar: this.openDependabotPrs().length,
     seats: this.repos().length,
     timeline: this.unreadEvents(),
@@ -733,6 +743,10 @@ export class WorkspaceStore {
     this.actionableTurnPrs()
       .filter((p) => !p.dep)
       .map((p) => this.buildInboxCard(p)),
+  );
+
+  readonly authorTurnInboxCards = computed<readonly InboxCardViewModel[]>(() =>
+    this.authorTurnPrs().map((p) => this.buildInboxCard(p)),
   );
 
   readonly mutedInboxCards = computed<readonly InboxCardViewModel[]>(() => {
@@ -1670,6 +1684,8 @@ export class WorkspaceStore {
       badgeTip: silenced
         ? this.t('inbox.badgeTip.silenced')
         : this.locale.text(pr.muteTip ?? { key: 'seats.approvedTip.mine' }),
+      mergeLabel: this.t(pr.merge === 'conflict' ? 'inbox.conflicts' : 'inbox.noConflicts'),
+      authorBadges: (pr.authorTurn ?? []).map((reason) => this.locale.text(reason)),
     };
   }
 

@@ -12,9 +12,12 @@
       <span aria-hidden="true">•</span>
       <span [class]="card().ciTextCls">{{ card().ciLabel }}</span>
       <span aria-hidden="true">•</span>
-      <span>{{ 'inbox.noConflicts' | t }}</span>
+      <span>{{ card().mergeLabel }}</span>
     </span>
     <span class="pf-tags">
+      @for (reason of card().authorBadges; track reason) {
+        <app-risk-badge badgeClass="pf-turn" [label]="reason" />
+      }
       @if (card().hasPill && card().ownPill) {
         <app-risk-badge badgeClass="pf-turn" [label]="card().ownPill!" />
       }

@@ -94,6 +94,7 @@ type NotificationWatch struct {
 	HeadSha       string `json:"head_sha"`
 	ApprovedSha   string `json:"approved_sha"`
 	Risk          string `json:"risk"`
+	AuthorTurn    string `json:"author_turn"`
 }
 
 type PrChangedFile struct {

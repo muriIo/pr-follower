@@ -91,7 +91,7 @@ func TestNotifications_ListReadAndSettingsForTheSignedInUserOnly(t *testing.T) {
 	}
 	rec = ts.do(t, http.MethodGet, "/api/v1/notifications/settings", "", session)
 	if json.Unmarshal(rec.Body.Bytes(), &settings) != nil || !settings.Settings.Paused || len(settings.Settings.PopupsOff) != 1 ||
-		len(settings.Channels) != 1 || settings.Channels[0].Name != "panel" || len(settings.Kinds) != 3 {
+		len(settings.Channels) != 1 || settings.Channels[0].Name != "panel" || len(settings.Kinds) != 4 {
 		t.Fatalf("GET settings: %s", rec.Body.String())
 	}
 	if rec := ts.do(t, http.MethodPut, "/api/v1/notifications/settings", `{"popups_off":["email"]}`, session); rec.Code != http.StatusBadRequest {
