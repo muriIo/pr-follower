@@ -441,6 +441,9 @@ func (h *Handler) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
 				ID            int64  `json:"id"`
 				DefaultBranch string `json:"default_branch"`
 			} `json:"repository"`
+			Sender struct {
+				Login string `json:"login"`
+			} `json:"sender"`
 		}
 		if err := json.Unmarshal(payload, &raw); err != nil {
 			writeDomainError(w, entity.ErrInvalidInput)
@@ -464,7 +467,8 @@ func (h *Handler) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
 			Deleted:       raw.Deleted,
 			ChangedPaths:  paths,
 			// GitHub lists at most 20 commits in a push: with that many, the list may be incomplete.
-			Truncated: len(raw.Commits) >= githubPushCommitLimit,
+			Truncated:   len(raw.Commits) >= githubPushCommitLimit,
+			PusherLogin: raw.Sender.Login,
 		}); err != nil {
 			writeDomainError(w, err)
 			return

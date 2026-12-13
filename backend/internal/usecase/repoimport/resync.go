@@ -82,6 +82,7 @@ func (uc *UseCase) ResyncReporting(ctx context.Context, userID uint64, report fu
 		res.Updated += stats.updated
 		res.Closed += closed
 		res.Merged += merged
+		uc.requestReadiness(ctx, repo) // the check itself skips the tree when the branch head did not move
 	}
 	report(entity.SyncProgress{Total: len(followed), Done: len(followed)})
 	return res, nil

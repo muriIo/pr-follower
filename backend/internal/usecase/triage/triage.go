@@ -3,6 +3,7 @@ package triage
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/murilo/pr-follower/backend/internal/domain/entity"
@@ -41,6 +42,9 @@ type RepoSeat struct {
 	DependabotPRCount int                  `json:"dependabot_pr_count"`
 	FailingCICount    int                  `json:"failing_ci_count"`
 	PullRequests      []entity.PullRequest `json:"pull_requests"`
+	// Readiness is the repository's checklist ring (docs/implementation-plan.md §6); absent when it
+	// was never checked or readiness is not wired.
+	Readiness *entity.ReadinessSummary `json:"readiness,omitempty"`
 }
 
 type WorkspaceSnapshot struct {
@@ -74,6 +78,9 @@ type UseCase struct {
 	failures port.AnalysisFailureStore
 	tokens   port.UserTokenSource
 	live     port.PullRequestStateReader
+
+	readinessRequester port.ReadinessRequester
+	readinessSummaries port.ReadinessSummaryReader
 }
 
 // WithMergeStateRefresh lets a load ask GitHub, with the reader's token, for the merge state of PRs
@@ -88,6 +95,13 @@ type Option func(*UseCase)
 // WithAnalysisFailures lets the snapshot say why a Dependabot PR's analysis failed.
 func WithAnalysisFailures(store port.AnalysisFailureStore) Option {
 	return func(uc *UseCase) { uc.failures = store }
+}
+
+// WithReadiness lets the snapshot carry each repository's readiness ring: a load queues the first
+// check of repositories that never had one and reads the summaries. Without it (nil) the snapshot
+// has no readiness.
+func WithReadiness(requester port.ReadinessRequester, summaries port.ReadinessSummaryReader) Option {
+	return func(uc *UseCase) { uc.readinessRequester, uc.readinessSummaries = requester, summaries }
 }
 
 // WithCheckRuns lets the snapshot carry each PR's checks.
@@ -115,6 +129,31 @@ func NewUseCase(
 	return uc
 }
 
+// attachReadiness queues a first check for the repositories that never had one, then fills each
+// seat's ring, in one call each for all repositories. Readiness is secondary: a failure is logged
+// and the seats simply carry none, so it never fails (or slows) a workspace load beyond its calls.
+func (uc *UseCase) attachReadiness(ctx context.Context, repoIDs []uint64, seats map[uint64]*RepoSeat) {
+	if uc.readinessRequester == nil || uc.readinessSummaries == nil || len(repoIDs) == 0 || ctx.Err() != nil {
+		return
+	}
+	if err := uc.readinessRequester.EnsureReadinessChecks(ctx, repoIDs); err != nil {
+		slog.Warn("queueing the first readiness checks failed", "err", err)
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	summaries, err := uc.readinessSummaries.ReadinessSummaries(ctx, repoIDs)
+	if err != nil {
+		slog.Warn("reading the readiness summaries failed", "err", err)
+		return
+	}
+	for id, summary := range summaries {
+		if seat := seats[id]; seat != nil {
+			seat.Readiness = &summary
+		}
+	}
+}
+
 func (uc *UseCase) GetWorkspaceSnapshot(ctx context.Context, userID uint64) (*WorkspaceSnapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, context.Cause(ctx)
@@ -134,6 +173,8 @@ func (uc *UseCase) GetWorkspaceSnapshot(ctx context.Context, userID uint64) (*Wo
 			PullRequests: []entity.PullRequest{},
 		}
 	}
+
+	uc.attachReadiness(ctx, repoIDs, seatMap)
 
 	prs, err := uc.prRepo.ListOpenByRepoIDs(ctx, repoIDs)
 	if err != nil {
