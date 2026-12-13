@@ -480,6 +480,7 @@ func (h *Handler) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
 				SubmittedAt time.Time `json:"submitted_at"`
 				User        struct {
 					Login string `json:"login"`
+					Type  string `json:"type"`
 				} `json:"user"`
 			} `json:"review"`
 			PullRequest struct {
@@ -499,6 +500,7 @@ func (h *Handler) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
 			PRNumber:      raw.PullRequest.Number,
 			ReviewID:      raw.Review.ID,
 			ReviewerLogin: raw.Review.User.Login,
+			ReviewerType:  raw.Review.User.Type,
 			State:         raw.Review.State,
 			CommitSHA:     raw.Review.CommitID,
 			SubmittedAt:   raw.Review.SubmittedAt,

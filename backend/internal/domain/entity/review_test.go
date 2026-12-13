@@ -40,3 +40,23 @@ func TestPullRequestReview_SupersedesNeverRevivesADismissedReview(t *testing.T) 
 		t.Error("the same state converges")
 	}
 }
+
+func TestPullRequestReview_IsBot(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		review entity.PullRequestReview
+		want   bool
+	}{
+		{"type Bot", entity.PullRequestReview{ReviewerLogin: "copilot", ReviewerType: "Bot"}, true},
+		{"type User wins over a bot-looking login", entity.PullRequestReview{ReviewerLogin: "x[bot]", ReviewerType: "User"}, false},
+		{"type unknown, login suffix", entity.PullRequestReview{ReviewerLogin: "copilot-pull-request-reviewer[bot]"}, true},
+		{"type unknown, plain login", entity.PullRequestReview{ReviewerLogin: "bob"}, false},
+		{"type User", entity.PullRequestReview{ReviewerLogin: "bob", ReviewerType: "User"}, false},
+	}
+	for _, c := range cases {
+		if got := c.review.IsBot(); got != c.want {
+			t.Errorf("%s: IsBot() = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

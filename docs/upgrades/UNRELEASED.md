@@ -10,6 +10,8 @@ From **v0.3.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 
 ## Behaviour changes
 
+- **Reviewer type stored (no action needed).** Migration `00016` adds a column with a default to `pr_reviews` and creates three new tables for the repository readiness checklist; it runs on its own when the server starts. Bot reviewers are now recognised by the account type GitHub reports, for reviews read from now on. Older reviews fall back to the `[bot]` login suffix until the next "Sincronizar".
+
 - A PR is never "waiting on your review" for the person who wrote it, even when CODEOWNERS gives them its files: it shows dimmed in Minha Vez as "✍️ Seu PR" and no longer sends them "review requested".
 - Minha Vez has a new section, **Sua vez como autor**, listing your own PRs that came back to you (changes requested, a reviewer's comment, CI failing, conflicts, or approved and ready to merge); they count in the Minha Vez badge. A new notification kind with the same name tells you once per reason and has its own switch in the notification settings. The server adds a column to `notification_watches` on start (migration 00015); nothing to configure.
 

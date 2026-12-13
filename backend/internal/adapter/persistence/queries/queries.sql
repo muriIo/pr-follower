@@ -270,14 +270,15 @@ WHERE repository_id = $1
 ORDER BY user_id ASC;
 
 -- name: GetPullRequestReview :one
-SELECT github_review_id, pull_request_id, reviewer_login, state, commit_sha, submitted_at
+SELECT github_review_id, pull_request_id, reviewer_login, reviewer_type, state, commit_sha, submitted_at
 FROM pr_reviews
 WHERE github_review_id = $1;
 
 -- name: UpsertPullRequestReview :exec
-INSERT INTO pr_reviews (github_review_id, pull_request_id, reviewer_login, state, commit_sha, submitted_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
+INSERT INTO pr_reviews (github_review_id, pull_request_id, reviewer_login, reviewer_type, state, commit_sha, submitted_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP)
 ON CONFLICT (github_review_id) DO UPDATE SET
+    reviewer_type = CASE WHEN EXCLUDED.reviewer_type = '' THEN pr_reviews.reviewer_type ELSE EXCLUDED.reviewer_type END,
     state = EXCLUDED.state,
     commit_sha = EXCLUDED.commit_sha,
     updated_at = CURRENT_TIMESTAMP;

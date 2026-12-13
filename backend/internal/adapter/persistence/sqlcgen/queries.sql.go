@@ -589,7 +589,7 @@ func (q *Queries) GetPullRequestByRepoAndNumber(ctx context.Context, arg GetPull
 }
 
 const getPullRequestReview = `-- name: GetPullRequestReview :one
-SELECT github_review_id, pull_request_id, reviewer_login, state, commit_sha, submitted_at
+SELECT github_review_id, pull_request_id, reviewer_login, reviewer_type, state, commit_sha, submitted_at
 FROM pr_reviews
 WHERE github_review_id = $1
 `
@@ -598,6 +598,7 @@ type GetPullRequestReviewRow struct {
 	GithubReviewID int64     `json:"github_review_id"`
 	PullRequestID  int64     `json:"pull_request_id"`
 	ReviewerLogin  string    `json:"reviewer_login"`
+	ReviewerType   string    `json:"reviewer_type"`
 	State          string    `json:"state"`
 	CommitSha      string    `json:"commit_sha"`
 	SubmittedAt    time.Time `json:"submitted_at"`
@@ -610,6 +611,7 @@ func (q *Queries) GetPullRequestReview(ctx context.Context, githubReviewID int64
 		&i.GithubReviewID,
 		&i.PullRequestID,
 		&i.ReviewerLogin,
+		&i.ReviewerType,
 		&i.State,
 		&i.CommitSha,
 		&i.SubmittedAt,
@@ -2014,9 +2016,10 @@ func (q *Queries) UpsertPullRequestChangedFiles(ctx context.Context, arg UpsertP
 }
 
 const upsertPullRequestReview = `-- name: UpsertPullRequestReview :exec
-INSERT INTO pr_reviews (github_review_id, pull_request_id, reviewer_login, state, commit_sha, submitted_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
+INSERT INTO pr_reviews (github_review_id, pull_request_id, reviewer_login, reviewer_type, state, commit_sha, submitted_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP)
 ON CONFLICT (github_review_id) DO UPDATE SET
+    reviewer_type = CASE WHEN EXCLUDED.reviewer_type = '' THEN pr_reviews.reviewer_type ELSE EXCLUDED.reviewer_type END,
     state = EXCLUDED.state,
     commit_sha = EXCLUDED.commit_sha,
     updated_at = CURRENT_TIMESTAMP
@@ -2026,6 +2029,7 @@ type UpsertPullRequestReviewParams struct {
 	GithubReviewID int64     `json:"github_review_id"`
 	PullRequestID  int64     `json:"pull_request_id"`
 	ReviewerLogin  string    `json:"reviewer_login"`
+	ReviewerType   string    `json:"reviewer_type"`
 	State          string    `json:"state"`
 	CommitSha      string    `json:"commit_sha"`
 	SubmittedAt    time.Time `json:"submitted_at"`
@@ -2036,6 +2040,7 @@ func (q *Queries) UpsertPullRequestReview(ctx context.Context, arg UpsertPullReq
 		arg.GithubReviewID,
 		arg.PullRequestID,
 		arg.ReviewerLogin,
+		arg.ReviewerType,
 		arg.State,
 		arg.CommitSha,
 		arg.SubmittedAt,

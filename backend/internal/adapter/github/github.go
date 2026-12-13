@@ -232,6 +232,7 @@ func (g *Gateway) ApprovePullRequest(ctx context.Context, accessToken string, re
 			SubmittedAt string `json:"submitted_at"`
 			User        *struct {
 				Login string `json:"login"`
+				Type  string `json:"type"`
 			} `json:"user"`
 		}
 		if json.NewDecoder(io.LimitReader(respBody, 1<<20)).Decode(&raw) != nil {
@@ -239,7 +240,7 @@ func (g *Gateway) ApprovePullRequest(ctx context.Context, accessToken string, re
 		}
 		review = entity.PullRequestReview{GitHubReviewID: raw.ID, State: entity.ReviewStateFromGitHub(raw.State), CommitSHA: raw.CommitID}
 		if raw.User != nil {
-			review.ReviewerLogin = raw.User.Login
+			review.ReviewerLogin, review.ReviewerType = raw.User.Login, raw.User.Type
 		}
 		review.SubmittedAt, _ = time.Parse(time.RFC3339, raw.SubmittedAt)
 	})

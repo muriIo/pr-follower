@@ -17,6 +17,7 @@ type ReviewEventPayload struct {
 	PRNumber      int
 	ReviewID      int64
 	ReviewerLogin string
+	ReviewerType  string // GitHub's review.user.type: Bot | User | ...
 	State         string // approved | changes_requested | commented | dismissed
 	CommitSHA     string
 	SubmittedAt   time.Time
@@ -76,6 +77,7 @@ func (uc *ReviewIngestUseCase) IngestReviewEvent(ctx context.Context, p ReviewEv
 		GitHubReviewID: p.ReviewID,
 		PullRequestID:  pr.ID,
 		ReviewerLogin:  p.ReviewerLogin,
+		ReviewerType:   p.ReviewerType,
 		State:          state,
 		CommitSHA:      p.CommitSHA,
 		SubmittedAt:    p.SubmittedAt,
