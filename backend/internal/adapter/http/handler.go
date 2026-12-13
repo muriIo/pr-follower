@@ -22,6 +22,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/usecase/dependabot"
 	"github.com/murilo/pr-follower/backend/internal/usecase/notify"
 	"github.com/murilo/pr-follower/backend/internal/usecase/prfiles"
+	"github.com/murilo/pr-follower/backend/internal/usecase/readiness"
 	"github.com/murilo/pr-follower/backend/internal/usecase/repoimport"
 	"github.com/murilo/pr-follower/backend/internal/usecase/syncjob"
 	"github.com/murilo/pr-follower/backend/internal/usecase/triage"
@@ -58,6 +59,9 @@ type HandlerDeps struct {
 	Database DatabasePinger
 	// Notifications serves the notification center (ADR-0017). Nil answers 503.
 	Notifications *notify.Center
+	// ReadinessUC serves a repository's readiness checklist (docs/implementation-plan.md §6). Nil
+	// answers 503.
+	ReadinessUC *readiness.UseCase
 }
 
 // DatabasePinger is what the API health check needs from the database (*sql.DB satisfies it).
