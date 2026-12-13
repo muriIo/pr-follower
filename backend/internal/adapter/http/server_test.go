@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -268,6 +269,10 @@ type testServer struct {
 	ended  *fakeEndedPRs
 	syncs  *persistence.SyncJobStore
 	notes  *persistence.NotificationStore
+	// db, users and hub let a test build use cases of its own on the same database.
+	db    *sql.DB
+	users *persistence.UserRepository
+	hub   *sse.Hub
 }
 
 // do sends a request through the router, attaching the session cookie when given.
@@ -418,7 +423,7 @@ func setupTestRouterWithAuth(t *testing.T, oauth fakeGitHubOAuth, configure func
 		Notifications:  notify.NewCenter(notes, []notify.ChannelInfo{{Name: "panel"}}),
 	})
 
-	return testServer{notes: notes, router: server.NewChiRouter(handler, "*"), opReg: opReg, authUC: authUC, repos: repoRepo, prs: prRepo, gh: ghGw, files: repoFiles, ended: ended, syncs: syncStore}
+	return testServer{notes: notes, router: server.NewChiRouter(handler, "*"), opReg: opReg, authUC: authUC, repos: repoRepo, prs: prRepo, gh: ghGw, files: repoFiles, ended: ended, syncs: syncStore, db: db, users: userRepo, hub: sseHub}
 }
 
 func TestChiServer_SeedWorkspaceActionsWebhookAndCancel(t *testing.T) {
