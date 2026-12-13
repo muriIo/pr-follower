@@ -33,6 +33,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/usecase/dependabot"
 	"github.com/murilo/pr-follower/backend/internal/usecase/notify"
 	"github.com/murilo/pr-follower/backend/internal/usecase/prfiles"
+	"github.com/murilo/pr-follower/backend/internal/usecase/readiness"
 	"github.com/murilo/pr-follower/backend/internal/usecase/repoimport"
 	"github.com/murilo/pr-follower/backend/internal/usecase/syncjob"
 	"github.com/murilo/pr-follower/backend/internal/usecase/triage"
@@ -123,6 +124,8 @@ func main() {
 	var filesSyncer port.ChangedFilesSyncer
 	// Keeps the cached CODEOWNERS current on pushes; nil without sign-in.
 	var pushUC *webhook.PushIngestUseCase
+	// The repository readiness checklist; nil without sign-in (it reads GitHub with user tokens, or the app's).
+	var readinessUC *readiness.UseCase
 	triageOpts := []triage.Option{triage.WithCheckRuns(prRepo), triage.WithAnalysisFailures(prRepo)}
 	if cfg.GitHubLoginConfigured() {
 		authUC = auth.NewUseCase(auth.Deps{
@@ -147,6 +150,16 @@ func main() {
 			go authUC.RecheckMembershipEvery(ctx, membershipRecheckInterval)
 		}
 		userAPI := github.NewUserClient(github.UserClientConfig{Backoff: resilience.DefaultBackoffConfig()})
+		// The checklist's queue is in the database; its drain loop runs on the server's context and stops
+		// with it. The app token (nil without app credentials) is tried first, then a follower's token.
+		readinessStore := persistence.NewReadinessStore(db)
+		readinessUC = readiness.New(ctx, readiness.Deps{
+			Repos: repoRepo, Store: readinessStore, Reviews: readinessStore,
+			Trees: userAPI, Protection: userAPI, App: installations,
+			Tokens: authUC, Followers: repoRepo, Follows: repoRepo, Users: userRepo, Events: sseHub,
+		})
+		importOpts = append(importOpts, repoimport.WithReadinessRequester(readinessUC))
+		triageOpts = append(triageOpts, triage.WithReadiness(readinessUC, readinessUC))
 		// The turn engine: each PR's changed files, read with a user token, feed CODEOWNERS ownership.
 		changedFilesUC := changedfiles.NewUseCase(authUC, userAPI, prRepo, repoRepo, installations)
 		filesSyncer = changedFilesUC
@@ -156,7 +169,8 @@ func main() {
 		filesUC = prfiles.NewUseCase(authUC, userAPI, repoRepo, prRepo)
 		// GitHub computes a PR's merge state after the fact and sends no event: a load asks again.
 		triageOpts = append(triageOpts, triage.WithMergeStateRefresh(authUC, userAPI))
-		pushUC = webhook.NewPushIngestUseCase(repoRepo, codeowners.NewUseCase(repoRepo, userAPI, authUC, repoRepo, installations, sseHub))
+		pushUC = webhook.NewPushIngestUseCase(repoRepo, codeowners.NewUseCase(repoRepo, userAPI, authUC, repoRepo, installations, sseHub),
+			webhook.WithReadinessRequester(readinessUC))
 		actionUC = action.NewUseCase(action.Deps{
 			PRs: prRepo, Repos: repoRepo, Users: userRepo, Tokens: authUC,
 			GitHub: ghGateway, State: userAPI, Reviews: prRepo, Pub: sseHub,
@@ -192,6 +206,7 @@ func main() {
 		FilesUC:        filesUC,
 		Database:       db,
 		Notifications:  notifications,
+		ReadinessUC:    readinessUC,
 	})
 
 	router := server.NewChiRouter(handler, cfg.AllowedOrigin)
