@@ -210,6 +210,7 @@ type RepositoryReadinessCheck struct {
 	CheckedSha          string       `json:"checked_sha"`
 	ProtectionCheckedAt sql.NullTime `json:"protection_checked_at"`
 	ErrorCode           string       `json:"error_code"`
+	TriggerLogin        string       `json:"trigger_login"`
 }
 
 type RepositoryReadinessDismissal struct {
