@@ -32,6 +32,71 @@ func (q *Queries) AdvancePullRequestGitHubVersion(ctx context.Context, arg Advan
 	return result.RowsAffected()
 }
 
+const changeReadinessItemState = `-- name: ChangeReadinessItemState :execrows
+UPDATE repository_readiness
+SET state = $1, evidence_path = $2, updated_at = $3
+WHERE repository_id = $4 AND item_key = $5 AND state = $6
+`
+
+type ChangeReadinessItemStateParams struct {
+	State         string    `json:"state"`
+	EvidencePath  string    `json:"evidence_path"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	RepositoryID  int64     `json:"repository_id"`
+	ItemKey       string    `json:"item_key"`
+	PreviousState string    `json:"previous_state"`
+}
+
+// Compare-and-set: only the writer that saw previous_state moves the item, so one change is
+// announced once even when two replicas save at the same time.
+func (q *Queries) ChangeReadinessItemState(ctx context.Context, arg ChangeReadinessItemStateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, changeReadinessItemState,
+		arg.State,
+		arg.EvidencePath,
+		arg.UpdatedAt,
+		arg.RepositoryID,
+		arg.ItemKey,
+		arg.PreviousState,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const claimReadinessCheck = `-- name: ClaimReadinessCheck :one
+UPDATE repository_readiness_checks
+SET status = 'checking', claimed_at = $1, attempts = attempts + 1
+WHERE repository_id = $2
+  AND (status = 'pending' OR (status = 'checking' AND claimed_at < $3))
+RETURNING repository_id, status, attempts, claimed_at, finished_at, checked_sha, protection_checked_at, error_code, trigger_login
+`
+
+type ClaimReadinessCheckParams struct {
+	ClaimedAt    sql.NullTime `json:"claimed_at"`
+	RepositoryID int64        `json:"repository_id"`
+	StaleBefore  sql.NullTime `json:"stale_before"`
+}
+
+// Compare-and-set on the status: of two replicas trying the same row, one gets it and the other
+// gets no row back (Postgres makes the second wait for the first and then re-reads the row).
+func (q *Queries) ClaimReadinessCheck(ctx context.Context, arg ClaimReadinessCheckParams) (RepositoryReadinessCheck, error) {
+	row := q.db.QueryRowContext(ctx, claimReadinessCheck, arg.ClaimedAt, arg.RepositoryID, arg.StaleBefore)
+	var i RepositoryReadinessCheck
+	err := row.Scan(
+		&i.RepositoryID,
+		&i.Status,
+		&i.Attempts,
+		&i.ClaimedAt,
+		&i.FinishedAt,
+		&i.CheckedSha,
+		&i.ProtectionCheckedAt,
+		&i.ErrorCode,
+		&i.TriggerLogin,
+	)
+	return i, err
+}
+
 const claimSyncJob = `-- name: ClaimSyncJob :one
 INSERT INTO sync_jobs (
     user_id, run_id, state, progress_total, progress_done, progress_current,
@@ -160,6 +225,23 @@ func (q *Queries) DeleteNotificationsBefore(ctx context.Context, createdAt time.
 	return result.RowsAffected()
 }
 
+const deleteReadinessDismissal = `-- name: DeleteReadinessDismissal :execrows
+DELETE FROM repository_readiness_dismissals WHERE repository_id = $1 AND item_key = $2
+`
+
+type DeleteReadinessDismissalParams struct {
+	RepositoryID int64  `json:"repository_id"`
+	ItemKey      string `json:"item_key"`
+}
+
+func (q *Queries) DeleteReadinessDismissal(ctx context.Context, arg DeleteReadinessDismissalParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteReadinessDismissal, arg.RepositoryID, arg.ItemKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions
 WHERE token_hash = $1
@@ -249,6 +331,66 @@ WHERE user_id = $1
 
 func (q *Queries) DeleteUserSyncJob(ctx context.Context, userID int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteUserSyncJob, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const enqueueReadinessCheck = `-- name: EnqueueReadinessCheck :execrows
+INSERT INTO repository_readiness_checks (repository_id, status, trigger_login)
+VALUES ($1, 'pending', $2)
+ON CONFLICT (repository_id) DO UPDATE SET
+    status = 'pending',
+    trigger_login = EXCLUDED.trigger_login
+WHERE repository_readiness_checks.status IN ('done', 'failed')
+   OR (repository_readiness_checks.status = 'checking' AND repository_readiness_checks.claimed_at < $3)
+`
+
+type EnqueueReadinessCheckParams struct {
+	RepositoryID int64        `json:"repository_id"`
+	TriggerLogin string       `json:"trigger_login"`
+	StaleBefore  sql.NullTime `json:"stale_before"`
+}
+
+// Makes the check pending: a new row, a finished or failed one, or one whose claim went stale.
+// A pending check, or one whose claim is alive, is left as it is (zero rows back).
+func (q *Queries) EnqueueReadinessCheck(ctx context.Context, arg EnqueueReadinessCheckParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, enqueueReadinessCheck, arg.RepositoryID, arg.TriggerLogin, arg.StaleBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const finishReadinessCheck = `-- name: FinishReadinessCheck :execrows
+UPDATE repository_readiness_checks
+SET status = $1, finished_at = $2, checked_sha = $3,
+    protection_checked_at = $4, error_code = $5
+WHERE repository_id = $6 AND status = 'checking' AND claimed_at = $7
+`
+
+type FinishReadinessCheckParams struct {
+	Status              string       `json:"status"`
+	FinishedAt          sql.NullTime `json:"finished_at"`
+	CheckedSha          string       `json:"checked_sha"`
+	ProtectionCheckedAt sql.NullTime `json:"protection_checked_at"`
+	ErrorCode           string       `json:"error_code"`
+	RepositoryID        int64        `json:"repository_id"`
+	ClaimedAt           sql.NullTime `json:"claimed_at"`
+}
+
+// Ends a claim as done or failed. Only the claim that still holds the row may end it.
+func (q *Queries) FinishReadinessCheck(ctx context.Context, arg FinishReadinessCheckParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishReadinessCheck,
+		arg.Status,
+		arg.FinishedAt,
+		arg.CheckedSha,
+		arg.ProtectionCheckedAt,
+		arg.ErrorCode,
+		arg.RepositoryID,
+		arg.ClaimedAt,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -800,6 +942,25 @@ func (q *Queries) GetUserPRState(ctx context.Context, arg GetUserPRStateParams) 
 	return i, err
 }
 
+const handBackReadinessCheck = `-- name: HandBackReadinessCheck :execrows
+UPDATE repository_readiness_checks SET status = 'pending'
+WHERE repository_id = $1 AND status = 'checking' AND claimed_at = $2
+`
+
+type HandBackReadinessCheckParams struct {
+	RepositoryID int64        `json:"repository_id"`
+	ClaimedAt    sql.NullTime `json:"claimed_at"`
+}
+
+// Gives an unfinished claim back to the queue without touching what the last finished check read.
+func (q *Queries) HandBackReadinessCheck(ctx context.Context, arg HandBackReadinessCheckParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, handBackReadinessCheck, arg.RepositoryID, arg.ClaimedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const hasNotificationBaseline = `-- name: HasNotificationBaseline :one
 SELECT COUNT(*) FROM notification_baselines WHERE user_id = $1 AND repository_id = $2
 `
@@ -885,6 +1046,21 @@ func (q *Queries) InsertActivityEvent(ctx context.Context, arg InsertActivityEve
 	return seq, err
 }
 
+const insertMissingReadinessCheck = `-- name: InsertMissingReadinessCheck :execrows
+INSERT INTO repository_readiness_checks (repository_id, status)
+SELECT id, 'pending' FROM repositories WHERE id = $1
+ON CONFLICT (repository_id) DO NOTHING
+`
+
+// Only for repositories that exist and have no row yet.
+func (q *Queries) InsertMissingReadinessCheck(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertMissingReadinessCheck, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const insertNotification = `-- name: InsertNotification :one
 INSERT INTO notifications (
     user_id, dedup_key, kind, reason, repository_id, repository_name, pull_request_id, pr_number,
@@ -947,6 +1123,64 @@ type InsertNotificationBaselineParams struct {
 func (q *Queries) InsertNotificationBaseline(ctx context.Context, arg InsertNotificationBaselineParams) error {
 	_, err := q.db.ExecContext(ctx, insertNotificationBaseline, arg.UserID, arg.RepositoryID, arg.CreatedAt)
 	return err
+}
+
+const insertReadinessDismissal = `-- name: InsertReadinessDismissal :execrows
+INSERT INTO repository_readiness_dismissals (repository_id, item_key, dismissed_by_user_id, dismissed_by_login, dismissed_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (repository_id, item_key) DO NOTHING
+`
+
+type InsertReadinessDismissalParams struct {
+	RepositoryID      int64         `json:"repository_id"`
+	ItemKey           string        `json:"item_key"`
+	DismissedByUserID sql.NullInt64 `json:"dismissed_by_user_id"`
+	DismissedByLogin  string        `json:"dismissed_by_login"`
+	DismissedAt       time.Time     `json:"dismissed_at"`
+}
+
+// The first dismissal wins: a second one changes nothing, so zero rows back means "already there".
+func (q *Queries) InsertReadinessDismissal(ctx context.Context, arg InsertReadinessDismissalParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertReadinessDismissal,
+		arg.RepositoryID,
+		arg.ItemKey,
+		arg.DismissedByUserID,
+		arg.DismissedByLogin,
+		arg.DismissedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const insertReadinessItem = `-- name: InsertReadinessItem :execrows
+INSERT INTO repository_readiness (repository_id, item_key, state, evidence_path, updated_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (repository_id, item_key) DO NOTHING
+`
+
+type InsertReadinessItemParams struct {
+	RepositoryID int64     `json:"repository_id"`
+	ItemKey      string    `json:"item_key"`
+	State        string    `json:"state"`
+	EvidencePath string    `json:"evidence_path"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// A first sight of an item; zero rows back means another writer stored it first.
+func (q *Queries) InsertReadinessItem(ctx context.Context, arg InsertReadinessItemParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertReadinessItem,
+		arg.RepositoryID,
+		arg.ItemKey,
+		arg.State,
+		arg.EvidencePath,
+		arg.UpdatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const listActivityEventsSince = `-- name: ListActivityEventsSince :many
@@ -1383,6 +1617,75 @@ func (q *Queries) ListOpenPullRequestsByHead(ctx context.Context, arg ListOpenPu
 	return items, nil
 }
 
+const listReadinessCheckCandidates = `-- name: ListReadinessCheckCandidates :many
+SELECT repository_id FROM repository_readiness_checks
+WHERE status = 'pending' OR (status = 'checking' AND claimed_at < $1)
+ORDER BY repository_id
+LIMIT $2
+`
+
+type ListReadinessCheckCandidatesParams struct {
+	StaleBefore sql.NullTime `json:"stale_before"`
+	MaxRows     int32        `json:"max_rows"`
+}
+
+// The checks a claim may try, in a stable order.
+func (q *Queries) ListReadinessCheckCandidates(ctx context.Context, arg ListReadinessCheckCandidatesParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listReadinessCheckCandidates, arg.StaleBefore, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var repository_id int64
+		if err := rows.Scan(&repository_id); err != nil {
+			return nil, err
+		}
+		items = append(items, repository_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadinessItemsOfRepository = `-- name: ListReadinessItemsOfRepository :many
+SELECT item_key, state, evidence_path FROM repository_readiness WHERE repository_id = $1
+`
+
+type ListReadinessItemsOfRepositoryRow struct {
+	ItemKey      string `json:"item_key"`
+	State        string `json:"state"`
+	EvidencePath string `json:"evidence_path"`
+}
+
+func (q *Queries) ListReadinessItemsOfRepository(ctx context.Context, repositoryID int64) ([]ListReadinessItemsOfRepositoryRow, error) {
+	rows, err := q.db.QueryContext(ctx, listReadinessItemsOfRepository, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReadinessItemsOfRepositoryRow{}
+	for rows.Next() {
+		var i ListReadinessItemsOfRepositoryRow
+		if err := rows.Scan(&i.ItemKey, &i.State, &i.EvidencePath); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecentActivityEventsByRepository = `-- name: ListRecentActivityEventsByRepository :many
 SELECT seq, event_id, type, repository_id, repository_name, pull_request_id, pr_number, actor_login, params_json, occurred_at
 FROM activity_events
@@ -1596,6 +1899,21 @@ func (q *Queries) RecordRepositoryCIPresence(ctx context.Context, arg RecordRepo
 	return result.RowsAffected()
 }
 
+const replaceReadinessCheckTrigger = `-- name: ReplaceReadinessCheckTrigger :exec
+UPDATE repository_readiness_checks SET trigger_login = $2 WHERE repository_id = $1 AND status = 'pending'
+`
+
+type ReplaceReadinessCheckTriggerParams struct {
+	RepositoryID int64  `json:"repository_id"`
+	TriggerLogin string `json:"trigger_login"`
+}
+
+// A check that is already waiting is credited to whoever asked for it last.
+func (q *Queries) ReplaceReadinessCheckTrigger(ctx context.Context, arg ReplaceReadinessCheckTriggerParams) error {
+	_, err := q.db.ExecContext(ctx, replaceReadinessCheckTrigger, arg.RepositoryID, arg.TriggerLogin)
+	return err
+}
+
 const requestSyncJobCancel = `-- name: RequestSyncJobCancel :execrows
 UPDATE sync_jobs
 SET cancel_requested = TRUE
@@ -1627,6 +1945,28 @@ type SaveLogPositionParams struct {
 
 func (q *Queries) SaveLogPosition(ctx context.Context, arg SaveLogPositionParams) error {
 	_, err := q.db.ExecContext(ctx, saveLogPosition, arg.Name, arg.Seq)
+	return err
+}
+
+const setReadinessItemEvidence = `-- name: SetReadinessItemEvidence :exec
+UPDATE repository_readiness SET evidence_path = $3, updated_at = $4
+WHERE repository_id = $1 AND item_key = $2 AND evidence_path <> $3
+`
+
+type SetReadinessItemEvidenceParams struct {
+	RepositoryID int64     `json:"repository_id"`
+	ItemKey      string    `json:"item_key"`
+	EvidencePath string    `json:"evidence_path"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+func (q *Queries) SetReadinessItemEvidence(ctx context.Context, arg SetReadinessItemEvidenceParams) error {
+	_, err := q.db.ExecContext(ctx, setReadinessItemEvidence,
+		arg.RepositoryID,
+		arg.ItemKey,
+		arg.EvidencePath,
+		arg.UpdatedAt,
+	)
 	return err
 }
 

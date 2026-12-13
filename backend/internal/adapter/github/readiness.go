@@ -91,6 +91,9 @@ func (c *UserClient) ReadBranchProtection(ctx context.Context, accessToken, owne
 	escaped := url.PathEscape(branch)
 	var info struct {
 		Protected bool `json:"protected"`
+		Commit    struct {
+			SHA string `json:"sha"`
+		} `json:"commit"`
 	}
 	if err := c.getReadinessJSON(ctx, accessToken, fmt.Sprintf("/repos/%s/%s/branches/%s", owner, name, escaped), &info); err != nil {
 		if errors.Is(err, entity.ErrForbidden) {
@@ -98,8 +101,9 @@ func (c *UserClient) ReadBranchProtection(ctx context.Context, accessToken, owne
 		}
 		return entity.BranchProtection{}, err
 	}
+	head := info.Commit.SHA // the head the check compares with its stored one, whatever the rules say
 	if info.Protected {
-		return entity.BranchProtection{Protected: true, Known: true}, nil
+		return entity.BranchProtection{Protected: true, Known: true, HeadSHA: head}, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return entity.BranchProtection{}, context.Cause(ctx)
@@ -110,19 +114,19 @@ func (c *UserClient) ReadBranchProtection(ctx context.Context, accessToken, owne
 	if err := c.getReadinessJSON(ctx, accessToken, fmt.Sprintf("/repos/%s/%s/rules/branches/%s", owner, name, escaped), &rules); err != nil {
 		switch {
 		case errors.Is(err, entity.ErrForbidden):
-			return entity.BranchProtection{}, nil
+			return entity.BranchProtection{HeadSHA: head}, nil
 		case errors.Is(err, entity.ErrNotFound):
 			// The branch exists (the call above found it): no rules endpoint answer means no ruleset.
-			return entity.BranchProtection{Known: true}, nil
+			return entity.BranchProtection{Known: true, HeadSHA: head}, nil
 		}
 		return entity.BranchProtection{}, err
 	}
 	for _, r := range rules {
 		if r.Type == "pull_request" {
-			return entity.BranchProtection{Protected: true, Known: true}, nil
+			return entity.BranchProtection{Protected: true, Known: true, HeadSHA: head}, nil
 		}
 	}
-	return entity.BranchProtection{Known: true}, nil
+	return entity.BranchProtection{Known: true, HeadSHA: head}, nil
 }
 
 // getReadinessJSON is a retried GET with the user's token, decoding at most readinessMaxBody bytes.

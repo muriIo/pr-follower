@@ -155,28 +155,28 @@ func TestReadBranchProtection(t *testing.T) {
 		want   entity.BranchProtection
 	}{
 		"classic protection": {
-			map[string]route{branch: {200, `{"protected":true}`}},
-			entity.BranchProtection{Protected: true, Known: true},
+			map[string]route{branch: {200, `{"protected":true,"commit":{"sha":"c1"}}`}},
+			entity.BranchProtection{Protected: true, Known: true, HeadSHA: "c1"},
 		},
 		"ruleset requiring a pull request": {
-			map[string]route{branch: {200, `{"protected":false}`}, rules: {200, `[{"type":"deletion"},{"type":"pull_request"}]`}},
-			entity.BranchProtection{Protected: true, Known: true},
+			map[string]route{branch: {200, `{"protected":false,"commit":{"sha":"c2"}}`}, rules: {200, `[{"type":"deletion"},{"type":"pull_request"}]`}},
+			entity.BranchProtection{Protected: true, Known: true, HeadSHA: "c2"},
 		},
 		"neither": {
-			map[string]route{branch: {200, `{"protected":false}`}, rules: {200, `[{"type":"deletion"}]`}},
-			entity.BranchProtection{Known: true},
+			map[string]route{branch: {200, `{"protected":false,"commit":{"sha":"c3"}}`}, rules: {200, `[{"type":"deletion"}]`}},
+			entity.BranchProtection{Known: true, HeadSHA: "c3"},
 		},
 		"no ruleset endpoint answer": {
-			map[string]route{branch: {200, `{"protected":false}`}},
-			entity.BranchProtection{Known: true},
+			map[string]route{branch: {200, `{"protected":false,"commit":{"sha":"c4"}}`}},
+			entity.BranchProtection{Known: true, HeadSHA: "c4"},
 		},
 		"branch call refused": {
 			map[string]route{branch: {403, `{"message":"Resource not accessible by integration"}`}},
 			entity.BranchProtection{},
 		},
 		"rules call refused": {
-			map[string]route{branch: {200, `{"protected":false}`}, rules: {403, `{"message":"Resource not accessible"}`}},
-			entity.BranchProtection{},
+			map[string]route{branch: {200, `{"protected":false,"commit":{"sha":"c5"}}`}, rules: {403, `{"message":"Resource not accessible"}`}},
+			entity.BranchProtection{HeadSHA: "c5"},
 		},
 	}
 	for name, tc := range cases {

@@ -156,14 +156,16 @@ The server does not need to exist yet. GitHub sends a `ping` the moment the app 
 | Permission | Access | Used for |
 |---|---|---|
 | Pull requests | Read & write | Read PRs, their files and reviews; approve; `@dependabot` comments. |
-| Contents | Read & write | Merge (write); CODEOWNERS, lockfiles and tarballs (read). |
+| Contents | Read & write | Merge (write); CODEOWNERS, lockfiles and tarballs (read); the file tree the readiness checklist scans (read). |
 | Checks | Read-only | Check runs (CI). |
 | Commit statuses | Read-only | Legacy statuses (Jenkins, Vercel). |
-| Metadata | Read-only | Mandatory; set automatically. |
+| Metadata | Read-only | Mandatory; set automatically. Also lets the readiness checklist read a branch's protection and rulesets. |
 
 **Organization permissions:** Members *Read-only*, to read the user's teams for team entries in CODEOWNERS and, when `ALLOWED_GITHUB_ORGS` is set, to check that a user belongs to your organization (§13.11). **Account permissions:** none.
 
 Approve, merge and comment use the signed-in user's own token, so they are limited by these permissions *and* by what that user may do on the repository.
+
+The repository readiness checklist needs nothing beyond this table: no extra permission, event or environment variable.
 
 ### 4.6 Events
 
@@ -173,7 +175,7 @@ Subscribe to exactly these. Each event's checkbox appears only once its permissi
 |---|---|
 | Pull request | Opens, updates, closes and merges PRs; reads their changed files; schedules the Dependabot analysis. |
 | Pull request review | Stores reviews, which decide "approved by me", "teammate approved" and "waiting on author". |
-| Push | Re-reads CODEOWNERS when a push to the default branch touches it. |
+| Push | Re-reads CODEOWNERS when a push to the default branch touches it, and queues a new readiness check when it touches a file the checklist looks at (or GitHub truncated the push). |
 | Status | Legacy commit statuses, listed beside check runs. |
 | Check run | CI state of each check. |
 
@@ -735,6 +737,8 @@ What Recent Deliveries shows for a failed delivery:
 - **Dependabot PRs stay "Sem análise".** The analysis reads lockfiles and repository tarballs as the GitHub App, so it needs `GITHUB_APP_ID` and the private key: without them the API warns at start, **Analisar agora** answers `503` "dependabot analysis needs the GitHub App credentials", and nothing is analysed. It also needs *Contents* read on the installation. Analyses run in the background (two at once, two minutes each); failures are logged as `dependabot analysis failed` with the PR id. Grouped updates and non-npm PRs stay "Sem análise" by design, with their own explanation.
 - **Commit statuses missing** (Jenkins, Vercel and other CI that does not use check runs). They arrive as **Status** events, so the app must be subscribed to Status (§4.6) and have *Commit statuses* read. PRs stored before the subscription get theirs on their next status event, or with **Sincronizar**.
 - **CODEOWNERS changes not picked up.** The rules are re-read when a push to the default branch touches `.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS` (or when GitHub truncated a push at 20 commits), so the app must be subscribed to **Push**. The refresh reads as the GitHub App, or as a follower when the app credentials are not set.
+
+- **A repository's readiness checklist stays on "verificando…" or shows "não verificado".** Checks run in the background from a queue in Postgres, a few at a time, and the API logs each one: `readiness: check failed` (with the repository id and the cause), `readiness: claim failed` and `readiness: recording the end of a check failed`. "Verificando…" that never ends means the queue is not being worked: look for those lines, and check that the database is reachable. Checks read as the GitHub App, or as a follower when the app credentials are not set (§6.1), so the app needs *Contents* and *Metadata* read on that installation (§4.5), and the repository needs a signed-in follower if the app is not configured. "Não verificado" means GitHub refused the branch-protection or ruleset read; the other items are still checked. Past the GitHub rate limit the queue waits for the limit to reset and resumes by itself; the checklist's "check again" action queues a repository again. Checklist state is stored, so any API replica serves it.
 
 ### Actions on GitHub
 

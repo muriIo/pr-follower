@@ -507,3 +507,81 @@ SELECT seq FROM log_positions WHERE name = $1;
 -- name: SaveLogPosition :exec
 INSERT INTO log_positions (name, seq) VALUES ($1, $2)
 ON CONFLICT (name) DO UPDATE SET seq = EXCLUDED.seq;
+
+-- name: ListReadinessItemsOfRepository :many
+SELECT item_key, state, evidence_path FROM repository_readiness WHERE repository_id = $1;
+
+-- name: InsertReadinessItem :execrows
+-- A first sight of an item; zero rows back means another writer stored it first.
+INSERT INTO repository_readiness (repository_id, item_key, state, evidence_path, updated_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (repository_id, item_key) DO NOTHING;
+
+-- name: ChangeReadinessItemState :execrows
+-- Compare-and-set: only the writer that saw previous_state moves the item, so one change is
+-- announced once even when two replicas save at the same time.
+UPDATE repository_readiness
+SET state = sqlc.arg(state), evidence_path = sqlc.arg(evidence_path), updated_at = sqlc.arg(updated_at)
+WHERE repository_id = sqlc.arg(repository_id) AND item_key = sqlc.arg(item_key) AND state = sqlc.arg(previous_state);
+
+-- name: SetReadinessItemEvidence :exec
+UPDATE repository_readiness SET evidence_path = $3, updated_at = $4
+WHERE repository_id = $1 AND item_key = $2 AND evidence_path <> $3;
+
+-- name: InsertReadinessDismissal :execrows
+-- The first dismissal wins: a second one changes nothing, so zero rows back means "already there".
+INSERT INTO repository_readiness_dismissals (repository_id, item_key, dismissed_by_user_id, dismissed_by_login, dismissed_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (repository_id, item_key) DO NOTHING;
+
+-- name: DeleteReadinessDismissal :execrows
+DELETE FROM repository_readiness_dismissals WHERE repository_id = $1 AND item_key = $2;
+
+-- name: EnqueueReadinessCheck :execrows
+-- Makes the check pending: a new row, a finished or failed one, or one whose claim went stale.
+-- A pending check, or one whose claim is alive, is left as it is (zero rows back).
+INSERT INTO repository_readiness_checks (repository_id, status, trigger_login)
+VALUES (sqlc.arg(repository_id), 'pending', sqlc.arg(trigger_login))
+ON CONFLICT (repository_id) DO UPDATE SET
+    status = 'pending',
+    trigger_login = EXCLUDED.trigger_login
+WHERE repository_readiness_checks.status IN ('done', 'failed')
+   OR (repository_readiness_checks.status = 'checking' AND repository_readiness_checks.claimed_at < sqlc.arg(stale_before));
+
+-- name: ReplaceReadinessCheckTrigger :exec
+-- A check that is already waiting is credited to whoever asked for it last.
+UPDATE repository_readiness_checks SET trigger_login = $2 WHERE repository_id = $1 AND status = 'pending';
+
+-- name: InsertMissingReadinessCheck :execrows
+-- Only for repositories that exist and have no row yet.
+INSERT INTO repository_readiness_checks (repository_id, status)
+SELECT id, 'pending' FROM repositories WHERE id = $1
+ON CONFLICT (repository_id) DO NOTHING;
+
+-- name: ListReadinessCheckCandidates :many
+-- The checks a claim may try, in a stable order.
+SELECT repository_id FROM repository_readiness_checks
+WHERE status = 'pending' OR (status = 'checking' AND claimed_at < sqlc.arg(stale_before))
+ORDER BY repository_id
+LIMIT sqlc.arg(max_rows);
+
+-- name: ClaimReadinessCheck :one
+-- Compare-and-set on the status: of two replicas trying the same row, one gets it and the other
+-- gets no row back (Postgres makes the second wait for the first and then re-reads the row).
+UPDATE repository_readiness_checks
+SET status = 'checking', claimed_at = sqlc.arg(claimed_at), attempts = attempts + 1
+WHERE repository_id = sqlc.arg(repository_id)
+  AND (status = 'pending' OR (status = 'checking' AND claimed_at < sqlc.arg(stale_before)))
+RETURNING repository_id, status, attempts, claimed_at, finished_at, checked_sha, protection_checked_at, error_code, trigger_login;
+
+-- name: FinishReadinessCheck :execrows
+-- Ends a claim as done or failed. Only the claim that still holds the row may end it.
+UPDATE repository_readiness_checks
+SET status = sqlc.arg(status), finished_at = sqlc.arg(finished_at), checked_sha = sqlc.arg(checked_sha),
+    protection_checked_at = sqlc.arg(protection_checked_at), error_code = sqlc.arg(error_code)
+WHERE repository_id = sqlc.arg(repository_id) AND status = 'checking' AND claimed_at = sqlc.arg(claimed_at);
+
+-- name: HandBackReadinessCheck :execrows
+-- Gives an unfinished claim back to the queue without touching what the last finished check read.
+UPDATE repository_readiness_checks SET status = 'pending'
+WHERE repository_id = sqlc.arg(repository_id) AND status = 'checking' AND claimed_at = sqlc.arg(claimed_at);
