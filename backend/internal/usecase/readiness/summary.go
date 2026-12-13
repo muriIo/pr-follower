@@ -42,7 +42,7 @@ func (uc *UseCase) ReadinessSummaries(ctx context.Context, repositoryIDs []uint6
 		}
 		done, applicable, unknown := service.ReadinessCounts(freshReviewBot(items[id], activity[id]), dismissedKeys(dismissals[id]))
 		out[id] = entity.ReadinessSummary{
-			Done: done, Applicable: applicable, Unknown: unknown, Status: check.Status, ErrorCode: check.ErrorCode,
+			Done: done, Applicable: applicable, Unknown: unknown, Status: check.Status, ErrorCode: shownErrorCode(check),
 		}
 	}
 	return out, nil
@@ -73,4 +73,13 @@ func dismissedKeys(ds []entity.ReadinessDismissal) map[entity.ReadinessItemKey]b
 		keys[d.ItemKey] = true
 	}
 	return keys
+}
+
+// shownErrorCode is the check's error code while it is failed, and "" otherwise: the queue keeps
+// the last failure's code when a check is queued again, which must not read as a current failure.
+func shownErrorCode(check entity.ReadinessCheck) string {
+	if check.Status != entity.ReadinessCheckFailed {
+		return ""
+	}
+	return check.ErrorCode
 }

@@ -94,3 +94,23 @@ func TestReadinessSummaries_StopsOnACanceledContext(t *testing.T) {
 		t.Fatal("expected the cancellation")
 	}
 }
+
+// The queue keeps a failed check's error_code when the check is queued again; only a failed check
+// may show it, or the ring of a repository being re-checked would still claim the old failure.
+func TestReadinessSummaries_ShowsTheErrorCodeOnlyForAFailedCheck(t *testing.T) {
+	t.Parallel()
+	h := newHarness(repoWeb, repoAPI)
+	h.store.seedCheck(entity.ReadinessCheck{RepositoryID: 10, Status: entity.ReadinessCheckPending, ErrorCode: "rate_limited"})
+	h.store.seedCheck(entity.ReadinessCheck{RepositoryID: 11, Status: entity.ReadinessCheckFailed, ErrorCode: "forbidden"})
+
+	got, err := h.uc.ReadinessSummaries(context.Background(), []uint64{10, 11})
+	if err != nil {
+		t.Fatalf("ReadinessSummaries() error: %v", err)
+	}
+	if got[10].ErrorCode != "" {
+		t.Fatalf("a re-queued check shows no old error, got %q", got[10].ErrorCode)
+	}
+	if got[11].ErrorCode != "forbidden" {
+		t.Fatalf("a failed check shows its error, got %q", got[11].ErrorCode)
+	}
+}

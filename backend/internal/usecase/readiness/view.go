@@ -89,7 +89,7 @@ func (uc *UseCase) Readiness(ctx context.Context, userID, repositoryID uint64) (
 		dismissedBy[d.ItemKey] = d
 	}
 	view := View{
-		Items: make([]ItemView, 0, len(service.ReadinessCatalog)), Status: status, ErrorCode: check.ErrorCode,
+		Items: make([]ItemView, 0, len(service.ReadinessCatalog)), Status: status, ErrorCode: shownErrorCode(check),
 		FinishedAt: check.FinishedAt, ProtectionCheckedAt: check.ProtectionCheckedAt,
 	}
 	for _, def := range service.ReadinessCatalog {

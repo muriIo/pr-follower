@@ -261,3 +261,19 @@ func TestRequestCheck_QueuesTheCheckCreditedToTheUser(t *testing.T) {
 		t.Fatalf("outsider: expected ErrNotFound, got %v", err)
 	}
 }
+
+// Like the summary, the flipped card shows an error only while the check is failed.
+func TestReadiness_ShowsTheErrorCodeOnlyForAFailedCheck(t *testing.T) {
+	t.Parallel()
+	h := newHarness(repoWeb)
+	seedChecked(h, 10)
+	h.store.seedCheck(entity.ReadinessCheck{RepositoryID: 10, Status: entity.ReadinessCheckPending, ErrorCode: "rate_limited", ProtectionCheckedAt: t0})
+
+	got, err := h.uc.Readiness(context.Background(), 1, 10)
+	if err != nil {
+		t.Fatalf("Readiness() error: %v", err)
+	}
+	if got.ErrorCode != "" {
+		t.Fatalf("a re-queued check shows no old error, got %q", got.ErrorCode)
+	}
+}
