@@ -113,13 +113,14 @@ The catalog (key, path patterns, "applies only if", starter template) is Go data
 
 **Detection.** One Git Trees call (`git/trees/<default-branch-sha>?recursive=1`) per check, matched in memory against the catalog; existence only, no file contents. A truncated tree falls back to listing the root and `.github/`, and deeper items are `unknown`. Protection costs one or two more calls. The bot item reads stored reviews when the workspace is read (no GitHub call). Reads use the GitHub App's token, a follower's token as fallback, like the CODEOWNERS refresh.
 
-**Freshness.** A `push` to the default branch touching a catalog path (or truncated at 20 commits) re-queues the check. "Sincronizar" re-queues it when the default branch's head differs from `checked_sha`, and always re-reads protection; flipping a card re-reads protection when `protection_checked_at` is over an hour old. No new webhook subscription.
+**Freshness.** Every check starts by reading the default branch (one call that gives both its `protected` flag and its head commit): when the head is still `checked_sha` the stored file items are kept and only protection (and the bot item) is re-evaluated, so re-queuing is cheap. A `push` to the default branch touching a catalog path (or truncated at 20 commits) re-queues the check, crediting the pusher; "Sincronizar" re-queues every followed repository; flipping a card re-queues it when `protection_checked_at` is over an hour old. No new webhook subscription.
 
 **Storage** (one forward-only migration):
 - `pr_reviews.reviewer_type TEXT NOT NULL DEFAULT ''` (GitHub's `user.type`; `''` = not known yet, filled by webhooks and sync from then on).
 - `repository_readiness(repository_id, item_key, state, evidence_path)`: one row per item, upserted; an SSE event only when a state changed (ADR-0011).
 - `repository_readiness_dismissals(repository_id, item_key, dismissed_by, dismissed_at)`: kept apart so a recheck never wipes the team's choices.
 - `repository_readiness_checks(repository_id PK, status, attempts, claimed_at, finished_at, checked_sha, protection_checked_at, error_code)`: the queue, the freshness clock and the live status (`pending` / `checking` / `done` / `failed`); each status change publishes `repository.readiness_status`.
+- `repository_readiness_checks.trigger_login` (migration 00017): who caused the queued check (the pusher, the user who asked), so the timeline credits them when the check runs later on any replica.
 
 **Running checks** (ADR-0012). Never on the import's path: a follow is saved first and its check queued. A workspace load that finds repositories `pending` or without a check row starts a drain loop on that replica: claim up to 10 with `FOR UPDATE SKIP LOCKED`, check them two at a time, claim the next 10, until none is left; stop on `rate_limited` and resume after `retry_at`; a claim older than five minutes can be taken again. Nothing runs at boot, so an upgraded deployment fills its checklists over a few panel loads. Retries use full-jitter backoff (ADR-0006, 400/401/404/422 permanent); a check that still fails is `failed` with an ADR-0013 code, re-queued only by a push, a sync or "Verificar de novo".
 
@@ -129,7 +130,7 @@ The catalog (key, path patterns, "applies only if", starter template) is Go data
 - `PUT` / `DELETE /api/v1/repositories/{id}/readiness/{item}/dismissal`: idempotent.
 - `POST /api/v1/repositories/{id}/readiness/check`: re-queues, or joins the check already running.
 
-**Timeline** (`activity_events`, no notifications): an item dismissed or restored (by whom), an item done by a push (credited to the pusher: "AGENTS.md adicionado — @ana"), an item back to missing.
+**Events.** `repository.readiness_status` and `repository.readiness_updated` feed the live stream only; the timeline lists the item events. **Timeline** (`activity_events`, no notifications): an item dismissed or restored (by whom), an item done by a push (credited to the pusher: "AGENTS.md adicionado — @ana"), an item back to missing.
 
 **UX: the seat card flips.**
 - **PR face** (default): a new top line above the repository name. Left: an 18 px ring with "5/7 · 2 pendentes"; "✓ pronto" when complete; "verificando…" with a soft pulse while queued or checking (one state for the user); a grey "? não verificado" when the check failed. Never red. Right: a borderless gear in a thin circle (`aria-label` "Prontidão do repositório"). The gear and the ring flip the card. The "Sem CODEOWNERS" tag goes: it is item 1.

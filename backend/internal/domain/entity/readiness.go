@@ -1,5 +1,7 @@
 package entity
 
+import "time"
+
 // Repository readiness (docs/implementation-plan.md §6): what makes review work in a repository,
 // found from its file tree, its default branch's protection and the reviews already stored.
 
@@ -64,6 +66,9 @@ type BranchProtection struct {
 	Protected bool
 	// Known is false when GitHub refused to tell (missing permission): the item is then unknown.
 	Known bool
+	// HeadSHA is the branch's head commit, read in the same call ("" when the branch could not be
+	// read). A check compares it with ReadinessCheck.CheckedSHA to skip re-reading the tree.
+	HeadSHA string
 }
 
 // ReviewActivity summarises a repository's stored reviews over a recent window (30 days).
@@ -73,3 +78,74 @@ type ReviewActivity struct {
 	// BotReview: at least one of them was by a bot.
 	BotReview bool
 }
+
+// ReadinessCheckStatus is where a repository's readiness check stands in the queue
+// (repository_readiness_checks.status). The SPA shows pending and checking alike ("verificando…").
+type ReadinessCheckStatus string
+
+const (
+	ReadinessCheckPending  ReadinessCheckStatus = "pending"
+	ReadinessCheckChecking ReadinessCheckStatus = "checking"
+	ReadinessCheckDone     ReadinessCheckStatus = "done"
+	ReadinessCheckFailed   ReadinessCheckStatus = "failed"
+)
+
+// ReadinessCheck is one repository's row in the check queue: its status, the freshness clock and
+// who asked for the check last.
+type ReadinessCheck struct {
+	RepositoryID uint64
+	Status       ReadinessCheckStatus
+	Attempts     int
+	ClaimedAt    time.Time // zero when never claimed
+	FinishedAt   time.Time // zero when never finished
+	// CheckedSHA is the default branch's head commit the file items were read at: a check whose
+	// branch head is still CheckedSHA reuses them and reads only the protection.
+	CheckedSHA          string
+	ProtectionCheckedAt time.Time // zero when never read
+	// ErrorCode is the ADR-0013 code of the last failure ("" unless Status is failed).
+	ErrorCode string
+	// TriggerLogin is who caused the queued check (the pusher, the user who asked); "" when nobody
+	// in particular (a sync, the backfill). Timeline events of the check credit them.
+	TriggerLogin string
+}
+
+// ReadinessDismissal is an item the team marked "não se aplica" for a repository.
+type ReadinessDismissal struct {
+	RepositoryID      uint64
+	ItemKey           ReadinessItemKey
+	DismissedByUserID uint64 // 0 when that user no longer exists
+	DismissedByLogin  string
+	DismissedAt       time.Time
+}
+
+// ReadinessChange is an item whose stored state changed in a save: what the timeline and the live
+// stream announce (ADR-0011: nothing changed, nothing announced). From is "" for an item seen for
+// the first time.
+type ReadinessChange struct {
+	Key          ReadinessItemKey
+	From         ReadinessState
+	To           ReadinessState
+	EvidencePath string
+}
+
+// ReadinessSummary is what the workspace snapshot carries per repository: enough to draw the ring.
+// The item list itself is fetched when the card flips.
+type ReadinessSummary struct {
+	Done       int                  `json:"done"`
+	Applicable int                  `json:"applicable"`
+	Unknown    int                  `json:"unknown"`
+	Status     ReadinessCheckStatus `json:"status"`
+	// ErrorCode is set when Status is failed (the SPA shows actions.error.<code>).
+	ErrorCode string `json:"error_code,omitempty"`
+}
+
+// Activity event types of the readiness checklist. Status and update events feed the live stream
+// only (the SPA's timeline does not list them); the item events are the timeline's.
+const (
+	EventReadinessStatus       = "repository.readiness_status"  // the check's status changed
+	EventReadinessUpdated      = "repository.readiness_updated" // stored item states changed
+	EventReadinessItemDone     = "readiness.item_done"          // params: item, path; actor: TriggerLogin
+	EventReadinessItemMissing  = "readiness.item_missing"       // params: item; was done, now missing
+	EventReadinessItemDismiss  = "readiness.item_dismissed"     // params: item; actor: who dismissed
+	EventReadinessItemRestored = "readiness.item_restored"      // params: item; actor: who undid it
+)

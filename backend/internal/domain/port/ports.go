@@ -360,6 +360,70 @@ type BranchProtectionReader interface {
 	ReadBranchProtection(ctx context.Context, accessToken, owner, name, branch string) (entity.BranchProtection, error)
 }
 
+// ReadinessStore keeps the readiness checklist: item states, the team's dismissals and the check
+// queue, where every replica sees them (ADR-0012). Writes are idempotent (ADR-0011).
+type ReadinessStore interface {
+	// SaveReadinessItems upserts a repository's item states and returns those whose state changed
+	// (an item stored for the first time is a change with From ""). Nothing changed, nothing returned.
+	SaveReadinessItems(ctx context.Context, repositoryID uint64, items []entity.ReadinessItem) ([]entity.ReadinessChange, error)
+	// ListReadinessItems returns the stored items of the given repositories, keyed by repository id.
+	ListReadinessItems(ctx context.Context, repositoryIDs []uint64) (map[uint64][]entity.ReadinessItem, error)
+
+	// DismissReadinessItem records the dismissal and reports whether it was new (false when the item
+	// was already dismissed: the first dismissal is kept).
+	DismissReadinessItem(ctx context.Context, dismissal entity.ReadinessDismissal) (bool, error)
+	// RestoreReadinessItem removes a dismissal and reports whether there was one.
+	RestoreReadinessItem(ctx context.Context, repositoryID uint64, key entity.ReadinessItemKey) (bool, error)
+	// ListReadinessDismissals returns the dismissals of the given repositories, keyed by repository id.
+	ListReadinessDismissals(ctx context.Context, repositoryIDs []uint64) (map[uint64][]entity.ReadinessDismissal, error)
+
+	// EnqueueReadinessCheck makes the repository's check pending (creating its row) and records
+	// triggerLogin, and reports whether its status changed. A check already pending stays pending
+	// (its trigger is replaced by a non-empty one); a check being run is left alone unless its claim
+	// is older than staleBefore.
+	EnqueueReadinessCheck(ctx context.Context, repositoryID uint64, triggerLogin string, staleBefore time.Time) (bool, error)
+	// EnqueueMissingReadinessChecks creates a pending row for each given repository that has none and
+	// returns the ids it queued (none when every one already has a row).
+	EnqueueMissingReadinessChecks(ctx context.Context, repositoryIDs []uint64) ([]uint64, error)
+	// ClaimReadinessChecks atomically moves up to limit pending checks (and checking ones claimed
+	// before staleBefore) to checking, claimed at now with one more attempt, and returns them. Two
+	// replicas never claim the same check.
+	ClaimReadinessChecks(ctx context.Context, limit int, now, staleBefore time.Time) ([]entity.ReadinessCheck, error)
+	// FinishReadinessCheck records how a claimed check ended (Status done or failed, CheckedSHA,
+	// ProtectionCheckedAt, ErrorCode, FinishedAt), or hands an unfinished claim back to the queue
+	// (Status pending: a rate limit stopped the batch). It changes nothing unless the check is still
+	// checking with that claim (claimedAt): a check re-queued or re-claimed meanwhile wins.
+	FinishReadinessCheck(ctx context.Context, check entity.ReadinessCheck, claimedAt time.Time) (bool, error)
+	// ListReadinessChecks returns the queue rows of the given repositories, keyed by repository id
+	// (a repository without a row is absent).
+	ListReadinessChecks(ctx context.Context, repositoryIDs []uint64) (map[uint64]entity.ReadinessCheck, error)
+}
+
+// ReviewActivityReader summarises stored reviews per repository since a time (the review_bot item).
+type ReviewActivityReader interface {
+	// ReviewActivitySince returns, per given repository, whether any review and any bot review
+	// (entity.PullRequestReview.IsBot) were submitted on its PRs at or after since. Repositories
+	// without reviews are present with a zero ReviewActivity.
+	ReviewActivitySince(ctx context.Context, repositoryIDs []uint64, since time.Time) (map[uint64]entity.ReviewActivity, error)
+}
+
+// ReadinessRequester asks for readiness checks; the hooks (import, push, sync, workspace load)
+// depend on it. It never blocks on the check itself: checks run in the background queue.
+type ReadinessRequester interface {
+	// RequestReadinessCheck queues a check of the repository, crediting triggerLogin ("" for none).
+	RequestReadinessCheck(ctx context.Context, repositoryID uint64, triggerLogin string) error
+	// EnsureReadinessChecks queues a first check for every given repository that never had one,
+	// and starts working through the queue when anything is pending.
+	EnsureReadinessChecks(ctx context.Context, repositoryIDs []uint64) error
+}
+
+// ReadinessSummaryReader gives the workspace snapshot each repository's ring: counts over the
+// stored items (the review_bot item evaluated fresh from stored reviews), minus dismissals, and
+// the check status. A repository never checked yet is absent.
+type ReadinessSummaryReader interface {
+	ReadinessSummaries(ctx context.Context, repositoryIDs []uint64) (map[uint64]entity.ReadinessSummary, error)
+}
+
 // CodeownersRefresher re-reads a repository's CODEOWNERS and updates the cached rules.
 type CodeownersRefresher interface {
 	RefreshCodeowners(ctx context.Context, repo entity.Repository) error
