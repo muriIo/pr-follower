@@ -335,8 +335,8 @@ func TestUserClient_ListPullRequestReviews(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode([]map[string]any{
-			{"id": 1, "user": map[string]any{"login": "bob"}, "state": "APPROVED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:00:00Z"},
-			{"id": 2, "user": map[string]any{"login": "carol"}, "state": "CHANGES_REQUESTED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:05:00Z"},
+			{"id": 1, "user": map[string]any{"login": "bob", "type": "User"}, "state": "APPROVED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:00:00Z"},
+			{"id": 2, "user": map[string]any{"login": "carol", "type": "Bot"}, "state": "CHANGES_REQUESTED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:05:00Z"},
 			{"id": 3, "user": map[string]any{"login": "dave"}, "state": "PENDING", "commit_id": "sha7"},
 			{"id": 4, "user": nil, "state": "COMMENTED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:06:00Z"},
 		})
@@ -355,6 +355,9 @@ func TestUserClient_ListPullRequestReviews(t *testing.T) {
 	if first.GitHubReviewID != 1 || first.ReviewerLogin != "bob" || first.State != entity.ReviewApproved || first.CommitSHA != "sha7" ||
 		!first.SubmittedAt.Equal(time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)) {
 		t.Fatalf("unexpected mapping: %+v", first)
+	}
+	if first.ReviewerType != "User" || reviews[1].ReviewerType != "Bot" || reviews[2].ReviewerType != "" {
+		t.Fatalf("reviewer types not read: %+v", reviews)
 	}
 	if reviews[1].State != entity.ReviewChangesRequested || reviews[2].ReviewerLogin != "" {
 		t.Fatalf("unexpected mapping: %+v", reviews)

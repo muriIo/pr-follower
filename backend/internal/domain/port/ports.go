@@ -346,6 +346,20 @@ type RepositoryFileReader interface {
 	GetRepositoryFile(ctx context.Context, accessToken, owner, name, path string) ([]byte, error)
 }
 
+// RepositoryTreeReader lists a repository's file paths at a ref in one recursive call (readiness).
+// When GitHub truncates the listing it falls back to entity.ReadinessFallbackDirs and reports
+// Truncated. entity.ErrNotFound for an unknown repository or ref; errors wrap an entity.Err* kind.
+type RepositoryTreeReader interface {
+	ReadTree(ctx context.Context, accessToken, owner, name, ref string) (entity.RepositoryTree, error)
+}
+
+// BranchProtectionReader tells whether a branch requires pull requests: classic protection (the
+// branch's `protected` flag) or an active ruleset with a pull_request rule. A refusal to tell
+// (403 for a missing permission) is not an error: it returns Known false.
+type BranchProtectionReader interface {
+	ReadBranchProtection(ctx context.Context, accessToken, owner, name, branch string) (entity.BranchProtection, error)
+}
+
 // CodeownersRefresher re-reads a repository's CODEOWNERS and updates the cached rules.
 type CodeownersRefresher interface {
 	RefreshCodeowners(ctx context.Context, repo entity.Repository) error

@@ -135,6 +135,7 @@ type PrReview struct {
 	CommitSha      string    `json:"commit_sha"`
 	SubmittedAt    time.Time `json:"submitted_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
+	ReviewerType   string    `json:"reviewer_type"`
 }
 
 type PrUserState struct {
@@ -190,6 +191,33 @@ type Repository struct {
 	Access           string    `json:"access"`
 	CodeownersStatus string    `json:"codeowners_status"`
 	CiPresence       string    `json:"ci_presence"`
+}
+
+type RepositoryReadiness struct {
+	RepositoryID int64     `json:"repository_id"`
+	ItemKey      string    `json:"item_key"`
+	State        string    `json:"state"`
+	EvidencePath string    `json:"evidence_path"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type RepositoryReadinessCheck struct {
+	RepositoryID        int64        `json:"repository_id"`
+	Status              string       `json:"status"`
+	Attempts            int32        `json:"attempts"`
+	ClaimedAt           sql.NullTime `json:"claimed_at"`
+	FinishedAt          sql.NullTime `json:"finished_at"`
+	CheckedSha          string       `json:"checked_sha"`
+	ProtectionCheckedAt sql.NullTime `json:"protection_checked_at"`
+	ErrorCode           string       `json:"error_code"`
+}
+
+type RepositoryReadinessDismissal struct {
+	RepositoryID      int64         `json:"repository_id"`
+	ItemKey           string        `json:"item_key"`
+	DismissedByUserID sql.NullInt64 `json:"dismissed_by_user_id"`
+	DismissedByLogin  string        `json:"dismissed_by_login"`
+	DismissedAt       time.Time     `json:"dismissed_at"`
 }
 
 type Session struct {

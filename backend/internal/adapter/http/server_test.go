@@ -1441,7 +1441,7 @@ func TestTurnEngine_ReviewWebhooksMovePRsAwayFromMinhaVez(t *testing.T) {
 		return body.Snapshot
 	}
 	review := func(id int, login, state, sha string) string {
-		return fmt.Sprintf(`{"action":"submitted","review":{"id":%d,"user":{"login":%q},"state":%q,"commit_id":%q,"submitted_at":"2026-11-10T09:00:00Z"},`+
+		return fmt.Sprintf(`{"action":"submitted","review":{"id":%d,"user":{"login":%q,"type":"User"},"state":%q,"commit_id":%q,"submitted_at":"2026-11-10T09:00:00Z"},`+
 			`"pull_request":{"number":42},"repository":{"id":900},"sender":{"login":%q}}`, id, login, state, sha, login)
 	}
 	if got := workspace(); len(got.InboxWaitingOnMe) != 1 || len(got.InboxDimmed) != 0 {

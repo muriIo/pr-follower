@@ -273,6 +273,7 @@ func (c *UserClient) ListPullRequestReviews(ctx context.Context, accessToken, ow
 			SubmittedAt string `json:"submitted_at"`
 			User        *struct {
 				Login string `json:"login"`
+				Type  string `json:"type"`
 			} `json:"user"`
 		}
 		target := fmt.Sprintf("/repos/%s/%s/pulls/%d/reviews?per_page=%d&page=%d", owner, name, number, userAPIPerPage, page)
@@ -286,7 +287,7 @@ func (c *UserClient) ListPullRequestReviews(ctx context.Context, accessToken, ow
 			}
 			review := entity.PullRequestReview{GitHubReviewID: r.ID, State: state, CommitSHA: r.CommitID}
 			if r.User != nil {
-				review.ReviewerLogin = r.User.Login
+				review.ReviewerLogin, review.ReviewerType = r.User.Login, r.User.Type
 			}
 			review.SubmittedAt, _ = time.Parse(time.RFC3339, r.SubmittedAt)
 			out = append(out, review)
