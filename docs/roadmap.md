@@ -11,9 +11,10 @@ Last reviewed: 2026-11-25 (every commit since the 2026-11-16 review checked agai
 
 ## Next up
 
-No P1 item is open. In order of value:
-1. **P2** A periodic background resync, so a repository nobody syncs after downtime does not stay stale ([PR state](#3-pr-state-from-github)).
-2. **P2** Notifications with the panel closed (Web Push), the second slice of the notification center ([Live updates](#7-live-updates--timeline)).
+In order of value:
+1. **P1** The repository readiness checklist, the first slice of [Repository readiness & review signals](#13-repository-readiness--review-signals).
+2. **P2** A periodic background resync, so a repository nobody syncs after downtime does not stay stale ([PR state](#3-pr-state-from-github)).
+3. **P2** Notifications with the panel closed (Web Push), the second slice of the notification center ([Live updates](#7-live-updates--timeline)).
 
 ## 1. Identity & sessions
 
@@ -191,3 +192,11 @@ Decisions and open questions: [`business-and-distribution.md`](business-and-dist
 - [x] Every release ships an upgrade guide (2026-11-19): `docs/upgrades/UNRELEASED.md` collects the operator's steps during a cycle and becomes `docs/upgrades/vX.Y.Z.md` at release, and the deploy files pin the version; the release workflow refuses a tag whose guide or pins are missing, and appends the guide (digests filled in) to the GitHub Release.
 - [x] Second release: [`v0.2.0`](https://github.com/muriIo/pr-follower/releases/tag/v0.2.0) (2026-11-19), with the first deployment's feedback (advisory-locked migrations, `/api/v1/healthz`, read-only filesystems, Kubernetes examples), the org allowlist, and claim and snooze limited to followed repositories.
 - [x] First deployment at the first company (2026-11-18): its own GitHub App, database and pipeline, deploying v0.1.0 from GHCR. Its feedback is addressed under [Backend platform & operations](#10-backend-platform--operations) (2026-11-19).
+
+## 13. Repository readiness & review signals
+
+AI review bots (CodeRabbit, Copilot, Claude...) serve the PR author and already read a repository's guideline files themselves; PR Follower serves the reviewer instead, and does not run checks GitHub Actions already runs. Three slices, each an option for the operator, designed 2026-12-13. Design: [`implementation-plan.md` §6](implementation-plan.md#6-repository-readiness-designed-2026-12-13-not-built-yet).
+
+- [ ] **P1** Readiness checklist per repository: eight items (CODEOWNERS, default branch protected, CI workflows, agent guidelines, AI review bot active, PR template, `dependabot.yml`, linter config) found from one Git Trees call plus stored reviews, kept fresh by pushes and syncs, checked by a queue in Postgres drained 10 at a time; shown as a ring on the seat card, whose readiness face (the card flips) guides the team to add what is missing or dismiss what does not apply. No new GitHub permission.
+- [ ] **P1** Bot reviews for the reviewer: recognise review bots' reviews and comments (`pr_reviews.reviewer_type`, added by the checklist), show them condensed in the drawer, scoped to the reader's owned files first, with whether the author resolved each finding (`pull_request_review_thread`). Overlaps the conversation comments missing from the turn ([CODEOWNERS inbox](#4-codeowners-inbox-minha-vez)). Needs its own design round.
+- [ ] **P1** "Brief me": an optional AI briefing for the reviewer from an operator-supplied API key (off unless set), with the readiness catalog's rule files as context. Needs its own design round, including where company code may be sent.

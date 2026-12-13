@@ -94,6 +94,52 @@ Visual source of truth: `design/references/` (Claude Design export; tokens porte
   - **Dependabot PR:** verdict card, dependency path graph, release notes / CVE digest, blast-radius snippets.
   - **CODEOWNERS PR:** diff of owned files only, teammate review status, claim, approve / request changes / snooze.
 
-## 6. Status
+## 6. Repository readiness (designed 2026-12-13, not built yet)
+
+The first slice of "Repository readiness & review signals" ([roadmap §13](roadmap.md#13-repository-readiness--review-signals)). Review bots (CodeRabbit, Copilot, Claude...) serve the PR author; PR Follower serves the reviewer. A repository's readiness checklist shows which of the things that make review work are in place, guides the team to add the missing ones, and is the catalog the later slices (bot reviews scoped to owned files, an optional "brief me" with an operator's API key) read. Every slice is an option the operator can rely on without it being forced: the checklist only reads, sends nothing out and needs no new GitHub permission.
+
+**Items**, in order of impact. Each is `done`, `missing`, `unknown` (never guessed: a truncated tree, a refused read, nothing to judge from) or dismissed ("Não se aplica", shared by the repository's followers, with who and when, reversible):
+
+1. `CODEOWNERS`.
+2. Default branch protected: classic protection (`protected` on the branch) or an active ruleset requiring a pull request (`GET /repos/{o}/{r}/rules/branches/{b}`, Metadata read). A refused read is `unknown` with a permission hint.
+3. CI workflows (`.github/workflows/*`).
+4. Agent guidelines: `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursorrules`.
+5. AI review bot active: a review by a bot (`pr_reviews.reviewer_type = 'Bot'`, else the `[bot]` login suffix) on a PR in the last 30 days; `missing` when PRs had reviews but none by a bot; `unknown` when there were no reviews.
+6. PR template.
+7. `dependabot.yml`, only when the tree has a package manifest.
+8. Linter config, only for the stacks the tree shows (JS/TS, Go, Python).
+
+The catalog (key, path patterns, "applies only if", starter template) is Go data in `domain/service`; visible text is `readiness.item.<key>.*` in both locales. Starter templates, in English, exist only for agent guidelines, the PR template and `dependabot.yml`; the others link to GitHub's documentation.
+
+**Detection.** One Git Trees call (`git/trees/<default-branch-sha>?recursive=1`) per check, matched in memory against the catalog; existence only, no file contents. A truncated tree falls back to listing the root and `.github/`, and deeper items are `unknown`. Protection costs one or two more calls. The bot item reads stored reviews when the workspace is read (no GitHub call). Reads use the GitHub App's token, a follower's token as fallback, like the CODEOWNERS refresh.
+
+**Freshness.** A `push` to the default branch touching a catalog path (or truncated at 20 commits) re-queues the check. "Sincronizar" re-queues it when the default branch's head differs from `checked_sha`, and always re-reads protection; flipping a card re-reads protection when `protection_checked_at` is over an hour old. No new webhook subscription.
+
+**Storage** (one forward-only migration):
+- `pr_reviews.reviewer_type TEXT NOT NULL DEFAULT ''` (GitHub's `user.type`; `''` = not known yet, filled by webhooks and sync from then on).
+- `repository_readiness(repository_id, item_key, state, evidence_path)`: one row per item, upserted; an SSE event only when a state changed (ADR-0011).
+- `repository_readiness_dismissals(repository_id, item_key, dismissed_by, dismissed_at)`: kept apart so a recheck never wipes the team's choices.
+- `repository_readiness_checks(repository_id PK, status, attempts, claimed_at, finished_at, checked_sha, protection_checked_at, error_code)`: the queue, the freshness clock and the live status (`pending` / `checking` / `done` / `failed`); each status change publishes `repository.readiness_status`.
+
+**Running checks** (ADR-0012). Never on the import's path: a follow is saved first and its check queued. A workspace load that finds repositories `pending` or without a check row starts a drain loop on that replica: claim up to 10 with `FOR UPDATE SKIP LOCKED`, check them two at a time, claim the next 10, until none is left; stop on `rate_limited` and resume after `retry_at`; a claim older than five minutes can be taken again. Nothing runs at boot, so an upgraded deployment fills its checklists over a few panel loads. Retries use full-jitter backoff (ADR-0006, 400/401/404/422 permanent); a check that still fails is `failed` with an ADR-0013 code, re-queued only by a push, a sync or "Verificar de novo".
+
+**API** (followers of the repository only, 404 otherwise; identity from the session):
+- The workspace snapshot carries per repository only the counts for the ring (`done`, `applicable`, `unknown`) and the check status.
+- `GET /api/v1/repositories/{id}/readiness`: items, dismissals and check status, fetched when a card flips.
+- `PUT` / `DELETE /api/v1/repositories/{id}/readiness/{item}/dismissal`: idempotent.
+- `POST /api/v1/repositories/{id}/readiness/check`: re-queues, or joins the check already running.
+
+**Timeline** (`activity_events`, no notifications): an item dismissed or restored (by whom), an item done by a push (credited to the pusher: "AGENTS.md adicionado — @ana"), an item back to missing.
+
+**UX: the seat card flips.**
+- **PR face** (default): a new top line above the repository name. Left: an 18 px ring with "5/7 · 2 pendentes"; "✓ pronto" when complete; "verificando…" with a soft pulse while queued or checking (one state for the user); a grey "? não verificado" when the check failed. Never red. Right: a borderless gear in a thin circle (`aria-label` "Prontidão do repositório"). The gear and the ring flip the card. The "Sem CODEOWNERS" tag goes: it is item 1.
+- **Readiness face:** the same top line in the same place (the full ring and the title on the left, a turn-back control where the gear was). On failure, a notice bar with the error's message and a cancellable "Verificar de novo" (ADR-0007); items keep their last state, marked as possibly stale. Missing items first in impact order, done ones collapsed into "N concluídos". Each row: state icon, title, a one-line "why" (from the reviewer's side) that opens on click, the primary "Criar no GitHub" (GitHub's new-file page prefilled with the starter template; the filename and "copiar template" if `value=` does not prefill), and "Não se aplica" with an undo toast and "dispensado por @x". An "Ajustes" group at the bottom is reserved for later per-repo switches.
+- **Ring:** done / applicable. Dismissed items leave the denominator; unknown ones are left out and shown with "?". An item that becomes done live ticks itself off and the ring fills on both faces.
+- **The flip:** the face keeps the card's size (it scrolls inside), so the grid never moves. About 600 ms: perspective on the grid, the card lifts above its neighbours (scale ~1.04, a growing shadow) and settles with a slight overshoot, its edge darkens past 90°, the gear makes a quarter turn, and flipping back reverses the turn. Esc flips back; focus moves to the heading of the face shown. Flip state is per card and per session. `prefers-reduced-motion` crossfades.
+- **Only what is seen moves:** transform and opacity only; an `IntersectionObserver` per card plus `document.visibilityState`: an update off-screen or in a hidden tab jumps to its final state and is never replayed, and the pulse pauses.
+
+**To verify on real GitHub while building it:** that GitHub's new-file page prefills content from `?value=`; that the app sees the branch's `protected` field with today's permissions; how Copilot's reviews arrive (`user.type`, login).
+
+## 7. Status
 
 What is done and what is open, by module: [`roadmap.md`](roadmap.md). Tick items off there in the PR that finishes them.
