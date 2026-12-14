@@ -131,9 +131,7 @@ export class ReadinessFaceComponent implements OnInit {
     if (!item.template) {
       return;
     }
-    try {
-      await navigator.clipboard.writeText(item.template);
-    } catch {
+    if (!(await writeToClipboard(item.template))) {
       return;
     }
     this.copied.set(item.key);
@@ -194,5 +192,36 @@ export class ReadinessFaceComponent implements OnInit {
       });
     }, ReadinessFaceComponent.TICK_MS);
     this.timers.add(timer);
+  }
+}
+
+/**
+ * Copies text: the Clipboard API where the browser offers it (https or localhost), else a hidden
+ * textarea and `execCommand('copy')`, which still works on a panel served over plain http.
+ */
+async function writeToClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Refused (no focus, no permission): try the older path below.
+    }
+  }
+  const buffer = document.createElement('textarea');
+  buffer.className = 'pf-copy-buffer';
+  buffer.value = text;
+  buffer.setAttribute('readonly', '');
+  buffer.style.position = 'fixed';
+  buffer.style.opacity = '0';
+  document.body.appendChild(buffer);
+  buffer.focus();
+  buffer.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    buffer.remove();
   }
 }

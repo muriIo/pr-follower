@@ -16,6 +16,7 @@
             type="button"
             class="pf-seat-ready"
             [attr.aria-label]="r.ariaLabel"
+            [attr.title]="'seats.readiness.tip' | t"
             (click)="flip()"
           >
             <app-progress-ring

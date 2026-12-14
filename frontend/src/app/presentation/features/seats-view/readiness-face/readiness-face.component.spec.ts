@@ -136,6 +136,58 @@ describe('ReadinessFaceComponent', () => {
     vi.unstubAllGlobals();
   });
 
+  it('still copies where the browser has no Clipboard API (a panel served over plain http)', async () => {
+    vi.stubGlobal('navigator', {});
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    const copiedText: string[] = [];
+    execCommand.mockImplementation(() => {
+      copiedText.push((document.activeElement as HTMLTextAreaElement | null)?.value ?? '');
+      return true;
+    });
+    const { el, settle, fixture } = setup();
+    await settle();
+
+    el.querySelector<HTMLElement>('[data-row="agent_guidelines"] button[data-action="copy"]')!.click();
+    await settle();
+
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(copiedText).toEqual(['# Agents\n& more']);
+    expect(el.querySelector('[data-row="agent_guidelines"] [data-icon="copied"]')).not.toBeNull();
+    expect(document.querySelector('textarea.pf-copy-buffer')).toBeNull();
+    fixture.destroy();
+    delete (document as unknown as Record<string, unknown>)['execCommand'];
+    vi.unstubAllGlobals();
+  });
+
+  it('swaps the copy icon for a green check while the template is on the clipboard, then back', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(async () => undefined) } });
+    const { el, settle, fixture } = setup();
+    await settle();
+    const row = () => el.querySelector<HTMLElement>('[data-row="agent_guidelines"]')!;
+    const copy = () => row().querySelector<HTMLButtonElement>('button[data-action="copy"]')!;
+
+    expect(copy().querySelector('[data-icon="copy"]')).not.toBeNull();
+    expect(copy().classList.contains('is-copied')).toBe(false);
+
+    vi.useFakeTimers();
+    copy().click();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    expect(copy().querySelector('[data-icon="copied"]')).not.toBeNull();
+    expect(copy().querySelector('[data-icon="copy"]')).toBeNull();
+    expect(copy().classList.contains('is-copied')).toBe(true);
+    expect(copy().textContent).toContain('Template copiado');
+
+    await vi.advanceTimersByTimeAsync(2500);
+    fixture.detectChanges();
+    expect(copy().querySelector('[data-icon="copy"]')).not.toBeNull();
+    expect(copy().classList.contains('is-copied')).toBe(false);
+    vi.useRealTimers();
+    fixture.destroy();
+    vi.unstubAllGlobals();
+  });
+
   it('links to the documentation when the item is not one file, and offers no create link', async () => {
     const { el, settle } = setup();
     await settle();

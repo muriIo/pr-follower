@@ -203,7 +203,9 @@ app-seat-card.is-lifted { z-index: 3; }
 /* Off screen or in a hidden tab the card jumps to its final state. */
 .pf-seat.is-instant .pf-seat-flip, .pf-seat.is-instant .pf-seat-gear svg { transition: none; }
 /* The progress ring: neutral colours, never red. */
-.pf-ring { flex: none; }
+/* A block box: an inline SVG sits on the text baseline and rides above the label it should centre on. */
+app-progress-ring { display: inline-flex; flex: none; }
+.pf-ring { display: block; flex: none; }
 .pf-ring-track { stroke: var(--border); }
 .pf-ring-fill { stroke: var(--text-2); }
 .pf-ring.is-complete .pf-ring-fill { stroke: var(--emerald); }
@@ -548,4 +550,17 @@ app-readiness-face { display: flex; flex-direction: column; gap: var(--space-3);
 @keyframes pf-ready-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) {
   .pf-ready-checking, .pf-ready-row.is-ticking .pf-ready-icon, .pf-ready-row.is-ticking .pf-ready-title { animation: none; }
+}
+/* Copy template: a copy icon that becomes a green check with a small pop while the template is on the clipboard. */
+.pf-ready-copy { display: inline-flex; align-items: center; gap: 6px; }
+.pf-ready-copy-icon { flex: none; display: block; }
+.pf-ready-copy.is-copied { border-color: color-mix(in srgb, var(--emerald) 55%, transparent); color: var(--emerald); background: color-mix(in srgb, var(--emerald) 12%, transparent); }
+.pf-ready-copy-icon.is-copied rect { fill: var(--emerald); }
+.pf-ready-copy-icon.is-copied path { stroke: var(--canvas); stroke-dasharray: 12; stroke-dashoffset: 12; animation: pf-copy-tick .35s .1s ease-out forwards; }
+.pf-ready-copy-icon.is-copied { animation: pf-copy-pop .4s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes pf-copy-pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes pf-copy-tick { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pf-ready-copy-icon.is-copied { animation: none; }
+  .pf-ready-copy-icon.is-copied path { animation: none; stroke-dashoffset: 0; }
 }
