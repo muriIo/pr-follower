@@ -656,6 +656,8 @@ grep -c 'arn:aws:secretsmanager' "$WORK/taskdef.json"     # 5: every secret reso
 
 Optional: to rehearse the organization allowlist, add `{"name": "ALLOWED_GITHUB_ORGS", "value": "<your-org>"}` to the api's `environment` in the template above (then run the block again), with the app installed on that organization (a personal account cannot be listed: it has no members). A second account outside the organization then gets "não é membro" at sign-in ([`production-setup.md`](production-setup.md) §13.11).
 
+Optional: review bots' findings in the PR drawer are on by default; to rehearse turning them off, add `{"name": "BOT_REVIEWS_ENABLED", "value": "false"}` to the api's `environment` the same way. The drawer then has no "Revisões de bots" section ([`production-setup.md`](production-setup.md) §13.12).
+
 Create the cluster, register the definition and start the service, with the AWS settings:
 
 ```bash

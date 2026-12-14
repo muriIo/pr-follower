@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { BOT_FINDINGS_GATEWAY } from '../../../domain/gateways/bot-findings.gateways';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AUTH_GATEWAY,
@@ -20,6 +21,7 @@ describe('WorkspaceShellComponent', () => {
       imports: [WorkspaceShellComponent],
       providers: [
         AuthStore,
+        { provide: BOT_FINDINGS_GATEWAY, useValue: { fetchBotFindings: async () => ({ enabled: false, findings: [], threadsTotal: 0, truncated: false }) } },
         {
           provide: AUTH_GATEWAY,
           useValue: {

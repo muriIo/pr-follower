@@ -314,6 +314,12 @@ type RepositoryFollowers interface {
 	ListFollowerIDs(ctx context.Context, repositoryID uint64) ([]uint64, error)
 }
 
+// ReviewThreadsReader reads a PR's review threads from GitHub with a user token; entity.ErrNotFound
+// for a PR the token cannot see.
+type ReviewThreadsReader interface {
+	ListReviewThreads(ctx context.Context, accessToken, owner, name string, number int) (entity.ReviewThreadList, error)
+}
+
 // PullRequestFilesReader reads a PR's changed files from GitHub with a user token.
 type PullRequestFilesReader interface {
 	ListPullRequestFiles(ctx context.Context, accessToken, owner, name string, number int) ([]entity.ChangedFile, error)

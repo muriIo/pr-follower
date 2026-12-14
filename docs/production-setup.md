@@ -227,6 +227,7 @@ On the app's **General** page:
 | `PORT` | no | `8080` | Default. |
 | `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` | no | `25` / `10` | Defaults. Values that are not positive numbers fall back to them. |
 | `ALLOWED_GITHUB_ORGS` | no | `acme` or `acme,acme-labs` | Comma-separated organization logins, case-insensitive. Set: only members (public or private) of at least one of them can sign in, and users who leave lose their access within 15 minutes (§13.11). Unset or empty: sign-in is open to every GitHub account. Needs `GITHUB_APP_ID` and the key: without them the API refuses to start. |
+| `BOT_REVIEWS_ENABLED` | no | `false` | Review bots' findings in the PR drawer (§13.12). On when unset; `false`, `0`, `off` or `no` turns them off. |
 
 Variables marked **Secret** go in the secret manager; the rest is plain configuration and can live beside it in a non-secret store (a ConfigMap on Kubernetes, `deploy/kubernetes/api.yaml` reads `pr-follower-config` when it exists). The API reads all of them once, at start: after changing one, restart it (§13.4).
 
@@ -247,6 +248,8 @@ TOKEN_ENCRYPTION_KEY=...
 ALLOWED_ORIGIN=https://app.example.com
 # Optional: only members of these GitHub organizations can sign in (§13.11)
 ALLOWED_GITHUB_ORGS=acme
+# Optional: hide review bots' findings in the PR drawer (§13.12); on when unset
+# BOT_REVIEWS_ENABLED=false
 ```
 
 One variable per line, unquoted, with no spaces around `=`.
@@ -657,6 +660,14 @@ By default anyone with a GitHub account can sign in (ADR-0010); what they see is
 **Cost.** One GitHub call per allowed organization at each sign-in (plus one to find the installation), and the same per user with access at each sweep, on the organization installation's rate limit. A renamed account is looked up by its GitHub id, so a rename never revokes anyone.
 
 To turn it off, unset `ALLOWED_GITHUB_ORGS` and restart: sign-in is open again and the sweep stops. Revoked follows are not restored; users import their repositories again.
+
+### 13.12 Review bots' findings in the drawer
+
+The PR drawer has a **Revisões de bots** section: what review bots (CodeRabbit, Copilot, Claude, CodeQL and other GitHub App accounts) flagged on the PR, condensed to one line each, open findings on the reader's own CODEOWNERS files first, with whether the author resolved each. It is on by default because it needs nothing new: each drawer open makes one GitHub GraphQL call with the reader's own token (*Pull requests: read*, already granted), nothing is stored, and nothing is sent anywhere but GitHub. No webhook subscription or permission changes.
+
+The panel shows each bot's avatar from `avatars.githubusercontent.com`; a browser or proxy that blocks it gets a generic bot icon instead. A Content-Security-Policy on the panel must allow that host in `img-src` to show the avatars.
+
+To turn it off, set `BOT_REVIEWS_ENABLED=false` (§6.1) and restart every API replica: the API stops calling GitHub for it and the drawer hides the section.
 
 ## Troubleshooting
 

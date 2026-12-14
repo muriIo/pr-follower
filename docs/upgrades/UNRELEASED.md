@@ -8,7 +8,13 @@ From **v0.3.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 
 ## Optional steps
 
+- **Turn off review bots' findings.** The PR drawer's new "Revisões de bots" section is on by default. To hide it, set `BOT_REVIEWS_ENABLED=false` in the API environment and restart every replica ([`production-setup.md`](../production-setup.md) §6.1, §13.12).
+
 ## Behaviour changes
+
+- **Review bots no longer move the turn.** A review by a bot (CodeRabbit, Copilot, Claude...) no longer hands a PR back to its author in "Sua vez como autor", and a bot's approval no longer counts as "teammate approved" or makes a PR ready to merge. Only people decide turns. Nothing to configure.
+
+- **Review bots' findings in the PR drawer.** A "Revisões de bots" section lists what review bots flagged, one line each, open findings on your CODEOWNERS files first, the rest collapsed, with whether the author resolved each and a link to the thread. Each drawer open makes one GitHub GraphQL call with the reader's token; nothing is stored and no permission or webhook changes. Bot avatars load from `avatars.githubusercontent.com`.
 
 - **Reviewer type stored (no action needed).** Migrations `00016` and `00017` add a column with a default to `pr_reviews`, create the tables of the repository readiness checklist and add `trigger_login` to its check queue; they run on their own when the server starts. Bot reviewers are now recognised by the account type GitHub reports, for reviews read from now on. Older reviews fall back to the `[bot]` login suffix until the next "Sincronizar".
 
@@ -21,9 +27,13 @@ From **v0.3.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 
 ## Check that it worked
 
+- Open a PR that a review bot commented on: the drawer shows "Revisões de bots" with its findings (or "Nenhum bot revisou este PR.").
+
 - The seat cards show a ring with "verificando…" at first, then a count such as "5/7 · 2 pendentes". A card stuck on "não verificado" shows why on its back; see the readiness entry in the troubleshooting of [`production-setup.md`](../production-setup.md).
 
 ## Roll back
+
+- Bot findings store nothing, so rolling back leaves nothing behind; the previous release ignores `BOT_REVIEWS_ENABLED`.
 
 - The previous release runs on this database as is: it ignores the `notification_watches.author_turn` column that migration 00015 adds.
 - The previous release runs on this database as is: it ignores the readiness tables and the `pr_reviews.reviewer_type` and `trigger_login` columns that migrations 00016 and 00017 add.

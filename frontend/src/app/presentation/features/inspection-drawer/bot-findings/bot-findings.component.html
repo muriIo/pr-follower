@@ -1,0 +1,100 @@
+@if (visible()) {
+  <section class="pf-drawer-sec pf-bots">
+    <h3 class="pf-section">{{ 'drawer.bots.title' | t }}</h3>
+    @switch (state()?.status) {
+      @case ('loading') {
+        <div class="pf-bot-skels" aria-busy="true" [attr.aria-label]="'drawer.bots.loading' | t">
+          @for (i of skeleton; track i) {
+            <span class="pf-bot-skel"></span>
+          }
+        </div>
+      }
+      @case ('error') {
+        <div class="pf-notice" role="alert">
+          <span class="pf-notice-text">{{ 'drawer.bots.error' | t }} {{ errorReason() }}</span>
+          <button type="button" class="pf-btn pf-bot-retry" (click)="store.retry()">{{ 'drawer.bots.retry' | t }}</button>
+        </div>
+      }
+      @default {
+        @if (groups().all === 0) {
+          <p class="pf-empty-note">{{ 'drawer.bots.empty' | t }}</p>
+        } @else {
+          <div class="pf-bot-mine">
+            @for (r of groups().mine; track r.key) {
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: r }" />
+            } @empty {
+              <p class="pf-empty-note">{{ 'drawer.bots.noneMine' | t }}</p>
+            }
+          </div>
+          @if (groups().others.length > 0) {
+            <details class="pf-bot-group">
+              <summary>{{ othersLabel() }}</summary>
+              <div class="pf-bot-list">
+                @for (r of groups().others; track r.key) {
+                  <ng-container *ngTemplateOutlet="row; context: { $implicit: r }" />
+                }
+              </div>
+            </details>
+          }
+          @if (groups().closed.length > 0) {
+            <details class="pf-bot-group">
+              <summary>{{ closedLabel() }}</summary>
+              <div class="pf-bot-list">
+                @for (r of groups().closed; track r.key) {
+                  <ng-container *ngTemplateOutlet="row; context: { $implicit: r }" />
+                }
+              </div>
+            </details>
+          }
+          @if (state()?.view?.truncated) {
+            <p class="pf-empty-note pf-bot-truncated">
+              {{ 'drawer.bots.truncated' | t: { shown: threadsRead, total: state()?.view?.threadsTotal ?? 0 } }}
+            </p>
+          }
+        }
+      }
+    }
+  </section>
+}
+
+<ng-template #row let-r>
+  <article class="pf-bot" [class.is-closed]="r.finding.resolved || r.finding.outdated">
+    <button type="button" class="pf-bot-head" [attr.aria-expanded]="isExpanded(r.key)" (click)="toggle(r.key)">
+      @if (showsAvatar(r.finding)) {
+        <img class="pf-bot-avatar" [src]="r.finding.botAvatarUrl" [alt]="avatarAlt(r.finding)" width="18" height="18" (error)="avatarFailed(r.finding.botAvatarUrl)" />
+      } @else {
+        <svg class="pf-bot-avatar pf-bot-glyph" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" role="img" [attr.aria-label]="avatarAlt(r.finding)">
+          <rect x="3.5" y="5.5" width="11" height="9" rx="2.5"></rect>
+          <path d="M9 2.5v3M7 9.5h.01M11 9.5h.01M7.5 12h3"></path>
+        </svg>
+      }
+      @if (r.severityClass) {
+        <span [class]="r.severityClass">{{ r.severityKey | t }}</span>
+      }
+      <span class="pf-bot-summary">{{ r.finding.summary }}</span>
+      <svg class="pf-bot-chevron" [class.is-open]="isExpanded(r.key)" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 6l4 4 4-4"></path>
+      </svg>
+    </button>
+    <div class="pf-meta pf-bot-meta">
+      <span class="pf-mono pf-bot-where">{{ r.where }}</span>
+      @if (r.finding.resolved) {
+        <span class="pf-badge pf-tag">
+          {{ r.finding.resolvedBy ? ('drawer.bots.resolvedBy' | t: { login: r.finding.resolvedBy }) : ('drawer.bots.resolved' | t) }}
+        </span>
+      }
+      @if (r.finding.outdated) {
+        <span class="pf-badge pf-tag">{{ 'drawer.bots.outdated' | t }}</span>
+      }
+      @if (r.repliesLabel) {
+        <span>{{ r.repliesLabel }}</span>
+      }
+    </div>
+    @if (isExpanded(r.key)) {
+      <p class="pf-bot-text">{{ r.detail }}</p>
+      @if (r.finding.url) {
+        <a class="pf-bot-link" [href]="r.finding.url" target="_blank" rel="noopener noreferrer">{{ 'drawer.bots.openOnGitHub' | t }}</a>
+      }
+    }
+  </article>
+</ng-template>
