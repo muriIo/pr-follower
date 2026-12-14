@@ -19,6 +19,7 @@ import {
   WorkspaceDataset,
 } from '../../domain/models/workspace.models';
 import { isKnownActivityType } from '../../domain/models/activity.models';
+import { ReadinessItemKey, ReadinessSummary } from '../../domain/models/readiness.models';
 
 export interface ApiRepositoryDto {
   readonly id: number;
@@ -32,6 +33,15 @@ export interface ApiRepositoryDto {
   readonly access?: RepositoryAccessState;
   /** '' until learned, then whether the repository runs CI on its PRs (learned from them). */
   readonly ci_presence?: '' | 'present' | 'absent';
+}
+
+/** The ring's numbers as the snapshot's seat carries them (entity.ReadinessSummary). */
+export interface ApiReadinessSummaryDto {
+  readonly done: number;
+  readonly applicable: number;
+  readonly unknown: number;
+  readonly status: ReadinessSummary['status'];
+  readonly error_code?: string;
 }
 
 export interface ApiPullRequestDto {
@@ -210,6 +220,8 @@ export interface ApiWorkspaceResponseDto {
       dependabot_pr_count: number;
       failing_ci_count: number;
       pull_requests: readonly ApiPullRequestDto[];
+      /** Absent until the repository's first check was queued, or when the server has no readiness. */
+      readiness?: ApiReadinessSummaryDto;
     }[];
     /** PRs (by id) whose changed files are not known yet: nobody can say whose turn they are. */
     readonly ownership_pending_pr_ids?: readonly number[];
@@ -230,10 +242,23 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
   const seats = snapshot.seats ?? [];
   const repos: RepoInfo[] = seats.map((s) => {
     const codeowners = s.repository.codeowners_status;
+    const readiness = s.readiness;
     return {
+      id: s.repository.id,
       name: s.repository.full_name,
       branch: s.repository.default_branch || 'main',
       access: s.repository.access ?? 'active',
+      ...(readiness
+        ? {
+            readiness: {
+              done: readiness.done,
+              applicable: readiness.applicable,
+              unknown: readiness.unknown,
+              status: readiness.status,
+              ...(readiness.error_code ? { errorCode: readiness.error_code } : {}),
+            },
+          }
+        : {}),
       ...(codeowners === 'present' || codeowners === 'absent' ? { codeowners } : {}),
     };
   });
@@ -308,12 +333,15 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
     }
   }
 
-  const events: TimelineEventItem[] = (dto.timeline ?? []).map((ev, index) => ({
-    ...mapActivityEventToTimelineItem(ev),
-    fresh: false, // loaded history; only live activity is highlighted
-    key: index + 1,
-    t: Date.parse(ev.occurred_at) || Date.now(),
-  }));
+  // Live-only events (readiness status and updates) are never history: they only exist to refresh.
+  const events: TimelineEventItem[] = (dto.timeline ?? [])
+    .filter((ev) => !LIVE_ONLY_TYPES.has(ev.type))
+    .map((ev, index) => ({
+      ...mapActivityEventToTimelineItem(ev),
+      fresh: false, // loaded history; only live activity is highlighted
+      key: index + 1,
+      t: Date.parse(ev.occurred_at) || Date.now(),
+    }));
 
   const reviews = snapshot.reviews ?? {};
   const checks = snapshot.checks ?? {};
@@ -332,11 +360,29 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
   return { repos, prs: withReviews, events, approvedMap, silencedMap };
 }
 
+/** Activity that feeds the live stream only: it refreshes the workspace but is not a timeline entry. */
+const LIVE_ONLY_TYPES: ReadonlySet<string> = new Set(['repository.readiness_status', 'repository.readiness_updated']);
+
+/**
+ * The checklist items a timeline sentence exists for (`timeline.event.<type>.<item>`). A Record
+ * keyed by the contract's union makes a new catalog item a compile error here, not a raw key on screen.
+ */
+const READINESS_ITEMS: Readonly<Record<ReadinessItemKey, true>> = {
+  codeowners: true,
+  branch_protection: true,
+  ci_workflows: true,
+  agent_guidelines: true,
+  review_bot: true,
+  pr_template: true,
+  dependabot_config: true,
+  linter_config: true,
+};
+
 export function mapActivityEventToTimelineItem(
   ev: ApiActivityEventDto,
 ): Omit<TimelineEventItem, 'key' | 't'> {
   const kind: TimelineEventItem['kind'] =
-    ev.type === 'pr.approved' || ev.type === 'pr.merged' || ev.type === 'ci.passed' || ev.type === 'repository.access_restored'
+    ev.type === 'pr.approved' || ev.type === 'pr.merged' || ev.type === 'ci.passed' || ev.type === 'repository.access_restored' || ev.type === 'readiness.item_done'
       ? 'ok'
       : ev.type === 'ci.failed' || ev.type === 'repository.access_lost' || ev.type === 'repository.access_suspended'
         ? 'fail'
@@ -356,12 +402,21 @@ export function mapActivityEventToTimelineItem(
     fresh: true,
     // Every server activity changes what the workspace shows (a new PR, a commit, lost access).
     refreshWorkspace: true,
+    ...(LIVE_ONLY_TYPES.has(ev.type) ? { liveOnly: true } : {}),
   };
 }
 
 /** An I18nText for a count-dependent message: `<base>.one` or `<base>.other`, with `{count}`. */
 function pluralText(base: string, count: number, params?: Readonly<Record<string, string | number>>): I18nText {
   return { key: `${base}.${count === 1 ? 'one' : 'other'}`, params: { count, ...params } };
+}
+
+/**
+ * An item can become done with nobody to credit (protection switched on, a review bot arriving): its
+ * sentence then has no "por @who" to leave dangling.
+ */
+function noActorSuffix(ev: ApiActivityEventDto): string {
+  return ev.type === 'readiness.item_done' && !ev.actor_login ? '.noactor' : '';
 }
 
 /** The activity sentence, phrased by the client from the type and the facts the server sent. */
@@ -376,7 +431,10 @@ function activityText(ev: ApiActivityEventDto): I18nText {
   // A removed CODEOWNERS, or a repository found to have no CI, reads differently.
   const removed =
     (ev.type === 'repository.codeowners_updated' || ev.type === 'repository.ci_learned') && ev.params?.['status'] === 'absent';
-  const key = verdictKey ?? (removed ? `timeline.event.${ev.type}.absent` : `timeline.event.${ev.type}`);
+  // A readiness sentence names its item, so the item reads in the user's language ("AGENTS.md adicionado").
+  const item = ev.type.startsWith('readiness.item_') ? ev.params?.['item'] : undefined;
+  const itemKey = item !== undefined && Object.hasOwn(READINESS_ITEMS, item) ? `timeline.event.${ev.type}.${item}` : null;
+  const key = (itemKey ?? verdictKey ?? (removed ? `timeline.event.${ev.type}.absent` : `timeline.event.${ev.type}`)) + noActorSuffix(ev);
   return { key, params: { ...base, ...ev.params } };
 }
 

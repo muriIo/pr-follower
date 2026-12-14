@@ -53,6 +53,14 @@ const BY_TYPE: Readonly<Record<string, ActivityIcon>> = {
   'repository.access_lost': { icon: 'lock', tone: 'fail' },
   'repository.access_suspended': { icon: 'lock', tone: 'fail' },
   'repository.access_restored': { icon: 'unlock', tone: 'ok' },
+  // Readiness checklist: the item events are timeline entries (never red: a missing item is a nudge,
+  // not a failure); the status and update events are live-only and only need to be known.
+  'readiness.item_done': { icon: 'approve', tone: 'ok' },
+  'readiness.item_missing': { icon: 'dot', tone: 'warn' },
+  'readiness.item_dismissed': { icon: 'snooze', tone: 'info' },
+  'readiness.item_restored': { icon: 'edit', tone: 'info' },
+  'repository.readiness_status': { icon: 'dot', tone: 'info' },
+  'repository.readiness_updated': { icon: 'dot', tone: 'info' },
 };
 
 /** Whether the client knows how to phrase and draw this activity type. */
