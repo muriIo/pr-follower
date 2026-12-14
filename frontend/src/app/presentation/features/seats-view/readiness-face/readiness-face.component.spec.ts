@@ -184,7 +184,7 @@ describe('ReadinessFaceComponent', () => {
     await settle();
 
     const bar = el.querySelector<HTMLElement>('[data-check-failed]')!;
-    expect(bar.textContent).toContain('O GitHub negou a ação');
+    expect(bar.textContent).toContain('o GitHub negou a leitura');
     expect(bar.textContent).not.toContain('actions.error');
     button(bar, 'Verificar de novo')!.click();
     await settle();
@@ -192,6 +192,23 @@ describe('ReadinessFaceComponent', () => {
     expect(gateway.requestCheck).toHaveBeenCalledWith(7, expect.anything());
     expect(el.querySelector('[data-check-failed]')).toBeNull();
     expect(el.querySelector('[data-checking]')).not.toBeNull();
+  });
+
+  it('explains a failed check in its own words, never with an empty placeholder or a PR message', async () => {
+    for (const [code, expected] of [
+      ['rate_limited', 'limite de requisições do GitHub'],
+      ['forbidden', 'GitHub App'],
+      ['not_found', 'repositório'],
+      ['github_unavailable', 'GitHub não respondeu'],
+      ['something_new', 'Não foi possível verificar'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { el, settle } = setup(checklist(MIXED.items, { status: 'failed', errorCode: code }));
+      await settle();
+      const text = el.querySelector<HTMLElement>('[data-check-failed] .pf-notice-text')!.textContent!.trim();
+      expect(text, code).toContain(expected);
+      expect(text, code).not.toMatch(/\{|às \.|ação\. *$|\bPR\b/);
+    }
   });
 
   it('keeps the items of a failed check and marks them as possibly stale', async () => {

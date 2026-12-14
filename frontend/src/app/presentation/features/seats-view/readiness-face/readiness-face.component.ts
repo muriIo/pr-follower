@@ -12,6 +12,9 @@ import { TranslatePipe } from '../../../../infrastructure/i18n/json-translation.
  * the repository first, what is done collapsed, and what the team dismissed last. The face's top
  * line (ring, title, turn-back control) belongs to the card.
  */
+/** Check failures with a sentence of their own; any other code reads as `readiness.face.failed.other`. */
+const CHECK_FAILURES: ReadonlySet<string> = new Set(['rate_limited', 'forbidden', 'not_found', 'github_unavailable']);
+
 @Component({
   selector: 'app-readiness-face',
   standalone: true,
@@ -77,7 +80,14 @@ export class ReadinessFaceComponent implements OnInit {
     return status === 'pending' || status === 'checking';
   });
   protected readonly failed = computed(() => this.view()?.status === 'failed');
-  protected readonly failedMessage = computed(() => this.message(this.view()?.errorCode));
+  /**
+   * A failed check has only its code (the summary carries no GitHub detail or retry time), and the
+   * shared `actions.error.*` sentences need both and speak of PRs, so the check has its own.
+   */
+  protected readonly failedMessage = computed(() => {
+    const code = this.view()?.errorCode ?? '';
+    return this.locale.translate(`readiness.face.failed.${CHECK_FAILURES.has(code) ? code : 'other'}`);
+  });
   /** The failure of the last call the user made here (dismiss, restore, re-check, load). */
   protected readonly actionError = computed(() => {
     const failure = this.store.errors()[this.repoId()];
