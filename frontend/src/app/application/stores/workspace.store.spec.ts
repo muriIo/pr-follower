@@ -428,7 +428,6 @@ describe('WorkspaceStore truthful PR state', () => {
     const seat = store.allSeats()[0];
     expect(seat.ciLabel).toBe('Sem CI');
     expect(seat.ciDot).toBe('pf-dot');
-    expect(seat.noCodeowners).toBe(true);
 
     store.openPr(11);
     const drawer = store.drawer()!;
@@ -458,7 +457,6 @@ describe('WorkspaceStore truthful PR state', () => {
 
     const seat = store.allSeats()[0];
     expect(seat.ciLabel).toBe('1 CI Falhando'); // failing CI is reported first
-    expect(seat.noCodeowners).toBe(false);
 
     const blocked = (id: number) => {
       store.openPr(id);

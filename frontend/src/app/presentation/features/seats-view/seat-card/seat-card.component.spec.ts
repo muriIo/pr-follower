@@ -26,7 +26,6 @@ describe('SeatCardComponent', () => {
       openLabel: '4 PRs Abertos',
       isEmpty: false,
       accessKey: null,
-      noCodeowners: false,
       stream: [
         {
           id: 9142,
@@ -94,11 +93,6 @@ describe('SeatCardComponent', () => {
     expect(el.querySelector('.pf-seat-access')).toBeTruthy();
     (el.querySelector('.pf-seat-access-fix') as HTMLButtonElement).click();
     expect(fixSpy).toHaveBeenCalledTimes(1);
-
-    // The missing-CODEOWNERS tag is checklist item 1 now: the card no longer carries it.
-    fixture.componentRef.setInput('seat', { ...seatVm, noCodeowners: true });
-    fixture.detectChanges();
-    expect(el.querySelector('.pf-seat-no-codeowners')).toBeNull();
   });
 });
 
@@ -119,7 +113,6 @@ function baseSeat(readiness: SeatReadinessViewModel | null): SeatCardViewModel {
     openLabel: '0 PRs Abertos',
     isEmpty: true,
     accessKey: null,
-    noCodeowners: false,
     stream: [],
     repoId: 7,
     readiness,

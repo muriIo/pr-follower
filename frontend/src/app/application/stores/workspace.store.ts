@@ -171,8 +171,6 @@ export interface SeatCardViewModel {
   readonly isEmpty: boolean;
   /** i18n key explaining lost GitHub App access, or null when the repository is reachable. */
   readonly accessKey: string | null;
-  /** The repository was checked and has no CODEOWNERS file. */
-  readonly noCodeowners: boolean;
   readonly stream: readonly SeatStreamRowViewModel[];
   /** The repository's id, for the readiness face; null when the snapshot did not say. */
   readonly repoId?: number | null;
@@ -733,7 +731,6 @@ export class WorkspaceStore {
         openLabel: this.n('seats.openPrs', repoPrs.length),
         isEmpty: repoPrs.length === 0,
         accessKey,
-        noCodeowners: r.codeowners === 'absent',
         stream,
         repoId: r.id ?? null,
         readiness: this.readinessRing(r.readiness),
