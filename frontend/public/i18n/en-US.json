@@ -22,6 +22,7 @@
   "seats.ci.noneTip": "No open PR in this repository has reported CI checks.",
   "seats.readiness.title": "Repository readiness",
   "seats.readiness.back": "Back to PRs",
+  "seats.readiness.tip": "Repository readiness: how many of the things that make review easier (CODEOWNERS, CI, a protected branch, a PR template…) this repository already has. Click to see the list.",
   "ci.none": "No CI",
   "seats.kpi.yourTurn": "Your Turn",
   "seats.kpi.dependabot": "Dependabot",

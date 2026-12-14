@@ -185,6 +185,14 @@ describe('SeatCardComponent readiness face', () => {
     expect(el.querySelector('.pf-seat-head .pf-seat-ci')).toBeTruthy();
   });
 
+  it('explains on hover what the ring measures', () => {
+    const { q } = setup();
+    const tip = q('.pf-seat-front .pf-seat-ready').getAttribute('title') ?? '';
+    expect(tip).toContain('Prontidão do repositório');
+    expect(tip).toContain('revisão');
+    expect(tip).toContain('Clique');
+  });
+
   it('shows nothing that suggests a state while readiness is null, yet keeps the line for alignment', () => {
     const { q } = setup(null);
     const top = q('.pf-seat-front .pf-seat-top');
