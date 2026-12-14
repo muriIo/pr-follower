@@ -173,6 +173,28 @@ export interface SeatCardViewModel {
   /** The repository was checked and has no CODEOWNERS file. */
   readonly noCodeowners: boolean;
   readonly stream: readonly SeatStreamRowViewModel[];
+  /** The repository's id, for the readiness face; null when the snapshot did not say. */
+  readonly repoId?: number | null;
+  /** The readiness ring on the card's top line; null before the first check was queued. */
+  readonly readiness?: SeatReadinessViewModel | null;
+}
+
+/**
+ * The seat card's readiness ring (docs/implementation-plan.md §6, F10). `state` drives the look:
+ * checking (soft pulse, "verificando…"), progress ("5/7 · 2 pendentes"), complete ("✓ pronto"),
+ * failed (grey "?", "não verificado"). Never red.
+ */
+export interface SeatReadinessViewModel {
+  readonly state: 'checking' | 'progress' | 'complete' | 'failed';
+  readonly done: number;
+  readonly applicable: number;
+  /** applicable − done. */
+  readonly pending: number;
+  readonly unknown: number;
+  /** The translated line beside the ring. */
+  readonly label: string;
+  /** The ring's accessible description (aria-label of the flip control). */
+  readonly ariaLabel: string;
 }
 
 export interface InboxCardViewModel {
