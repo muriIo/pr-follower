@@ -52,6 +52,8 @@ services:
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-yfYm0n3yY3owYS1usyLqydvMge5O6ts0bF9AGsGXar8=}
       # Optional (ADR-0015): only members of these GitHub organizations sign in; needs the app credentials.
       ALLOWED_GITHUB_ORGS: ${ALLOWED_GITHUB_ORGS:-}
+      # Optional: false hides review bots' findings in the PR drawer; on when empty.
+      BOT_REVIEWS_ENABLED: ${BOT_REVIEWS_ENABLED:-}
     volumes:
       - ./backend:/app
       - go-mod-cache:/go/pkg/mod

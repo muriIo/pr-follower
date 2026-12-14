@@ -9,6 +9,7 @@ import { DependabotImpactComponent } from './dependabot-impact/dependabot-impact
 import { ChecksPanelComponent } from './checks-panel/checks-panel.component';
 import { ReviewListComponent } from './review-list/review-list.component';
 import { ActionNotesComponent } from './action-notes/action-notes.component';
+import { BotFindingsComponent } from './bot-findings/bot-findings.component';
 
 @Component({
   selector: 'app-inspection-drawer',
@@ -20,6 +21,7 @@ import { ActionNotesComponent } from './action-notes/action-notes.component';
     ChangedFilesComponent,
     DependabotImpactComponent,
     ReviewListComponent,
+    BotFindingsComponent,
     ChecksPanelComponent,
     ActionNotesComponent,
     TranslatePipe,

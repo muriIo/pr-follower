@@ -26,6 +26,9 @@ type Config struct {
 	// AllowedGitHubOrgs restricts sign-in to members of these GitHub organizations (ALLOWED_GITHUB_ORGS,
 	// comma-separated, case-insensitive; ADR-0015). Empty keeps sign-in open to every GitHub account.
 	AllowedGitHubOrgs []string
+	// BotReviewsEnabled shows review bots' findings in the drawer (BOT_REVIEWS_ENABLED). On unless
+	// set to false, 0, off or no: it reads with the user's token and sends nothing out.
+	BotReviewsEnabled bool
 }
 
 func LoadFromEnv() (*Config, error) {
@@ -52,6 +55,7 @@ func LoadFromEnv() (*Config, error) {
 		DBMaxOpenConns:      getEnvIntOrDefault("DB_MAX_OPEN_CONNS", 25),
 		DBMaxIdleConns:      getEnvIntOrDefault("DB_MAX_IDLE_CONNS", 10),
 		AllowedGitHubOrgs:   parseOrgList(getEnvOrDefault("ALLOWED_GITHUB_ORGS", "")),
+		BotReviewsEnabled:   getEnvSwitch("BOT_REVIEWS_ENABLED", true),
 	}
 	// Membership is checked as the GitHub App: without its credentials no one could ever sign in.
 	if len(cfg.AllowedGitHubOrgs) > 0 && !cfg.GitHubAppConfigured() {
@@ -120,6 +124,19 @@ func getEnvOrDefault(key, fallback string) string {
 		return fallback
 	}
 	return val
+}
+
+// getEnvSwitch reads an on/off setting: false, 0, off and no (any case) switch it off, any other
+// value on, and an unset one keeps the default.
+func getEnvSwitch(key string, fallback bool) bool {
+	switch strings.ToLower(getEnvOrDefault(key, "")) {
+	case "":
+		return fallback
+	case "false", "0", "off", "no":
+		return false
+	default:
+		return true
+	}
 }
 
 func getEnvIntOrDefault(key string, fallback int) int {

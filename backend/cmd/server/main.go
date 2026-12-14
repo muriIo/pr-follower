@@ -28,6 +28,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/infrastructure/server"
 	"github.com/murilo/pr-follower/backend/internal/usecase/action"
 	"github.com/murilo/pr-follower/backend/internal/usecase/auth"
+	"github.com/murilo/pr-follower/backend/internal/usecase/botfindings"
 	"github.com/murilo/pr-follower/backend/internal/usecase/changedfiles"
 	"github.com/murilo/pr-follower/backend/internal/usecase/codeowners"
 	"github.com/murilo/pr-follower/backend/internal/usecase/dependabot"
@@ -120,6 +121,7 @@ func main() {
 	// Runs the "sync with GitHub" in the background, one per user; nil without sign-in.
 	var syncJobs *syncjob.Manager
 	var filesUC *prfiles.UseCase
+	var botFindingsUC *botfindings.UseCase
 	// Reads PR changed files with user tokens; nil without sign-in, which leaves PRs "not evaluated".
 	var filesSyncer port.ChangedFilesSyncer
 	// Keeps the cached CODEOWNERS current on pushes; nil without sign-in.
@@ -167,6 +169,10 @@ func main() {
 		// The job is in the database, so a progress poll or a cancel may reach any replica.
 		syncJobs = syncjob.NewManager(ctx, importUC, persistence.NewSyncJobStore(db)) // stops with the server
 		filesUC = prfiles.NewUseCase(authUC, userAPI, repoRepo, prRepo)
+		// Review bots' findings, read with the reader's token when a drawer opens; never stored.
+		if cfg.BotReviewsEnabled {
+			botFindingsUC = botfindings.NewUseCase(authUC, userAPI, repoRepo)
+		}
 		// GitHub computes a PR's merge state after the fact and sends no event: a load asks again.
 		triageOpts = append(triageOpts, triage.WithMergeStateRefresh(authUC, userAPI))
 		pushUC = webhook.NewPushIngestUseCase(repoRepo, codeowners.NewUseCase(repoRepo, userAPI, authUC, repoRepo, installations, sseHub),
@@ -204,6 +210,7 @@ func main() {
 		InstallationUC: installationUC,
 		Follows:        repoRepo,
 		FilesUC:        filesUC,
+		BotFindingsUC:  botFindingsUC,
 		Database:       db,
 		Notifications:  notifications,
 		ReadinessUC:    readinessUC,

@@ -188,3 +188,23 @@ func TestLoadFromEnv_LocalDevelopmentKeepsTheDefaultWebhookSecret(t *testing.T) 
 		t.Fatalf("local development works without configuring a secret: %v %q", err, cfg.GitHubWebhookSecret)
 	}
 }
+
+func TestLoadFromEnv_BotReviewsAreOnUnlessSwitchedOff(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{"", true}, {"true", true}, {"1", true}, {"false", false}, {"FALSE", false}, {"0", false}, {"off", false}, {"no", false},
+	} {
+		t.Run("BOT_REVIEWS_ENABLED="+tc.value, func(t *testing.T) {
+			t.Setenv("BOT_REVIEWS_ENABLED", tc.value)
+			cfg, err := config.LoadFromEnv()
+			if err != nil {
+				t.Fatalf("LoadFromEnv() error: %v", err)
+			}
+			if cfg.BotReviewsEnabled != tc.want {
+				t.Errorf("BotReviewsEnabled = %v, want %v", cfg.BotReviewsEnabled, tc.want)
+			}
+		})
+	}
+}

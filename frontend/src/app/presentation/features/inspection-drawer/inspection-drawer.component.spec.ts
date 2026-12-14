@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { BOT_FINDINGS_GATEWAY } from '../../../domain/gateways/bot-findings.gateways';
 import { describe, expect, it } from 'vitest';
 import {
   LIVE_EVENT_GATEWAY,
@@ -15,6 +16,7 @@ describe('InspectionDrawerComponent', () => {
       imports: [InspectionDrawerComponent],
       providers: [
         WorkspaceStore,
+        { provide: BOT_FINDINGS_GATEWAY, useValue: { fetchBotFindings: async () => ({ enabled: false, findings: [], threadsTotal: 0, truncated: false }) } },
         {
           provide: PULL_REQUEST_GATEWAY,
           useValue: {
@@ -65,6 +67,7 @@ describe('InspectionDrawerComponent', () => {
       imports: [InspectionDrawerComponent],
       providers: [
         WorkspaceStore,
+        { provide: BOT_FINDINGS_GATEWAY, useValue: { fetchBotFindings: async () => ({ enabled: false, findings: [], threadsTotal: 0, truncated: false }) } },
         {
           provide: PULL_REQUEST_GATEWAY,
           useValue: {

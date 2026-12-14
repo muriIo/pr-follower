@@ -19,6 +19,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/domain/port"
 	"github.com/murilo/pr-follower/backend/internal/usecase/action"
 	"github.com/murilo/pr-follower/backend/internal/usecase/auth"
+	"github.com/murilo/pr-follower/backend/internal/usecase/botfindings"
 	"github.com/murilo/pr-follower/backend/internal/usecase/dependabot"
 	"github.com/murilo/pr-follower/backend/internal/usecase/notify"
 	"github.com/murilo/pr-follower/backend/internal/usecase/prfiles"
@@ -55,6 +56,9 @@ type HandlerDeps struct {
 	Follows port.FollowChecker
 	// FilesUC serves the drawer's changed-files preview.
 	FilesUC *prfiles.UseCase
+	// BotFindingsUC serves the drawer's review-bot findings (docs/implementation-plan.md §7). Nil means
+	// the operator switched them off (BOT_REVIEWS_ENABLED=false): the panel hides the section.
+	BotFindingsUC *botfindings.UseCase
 	// Database answers the API health check (GET /api/v1/healthz). Nil reports unavailable.
 	Database DatabasePinger
 	// Notifications serves the notification center (ADR-0017). Nil answers 503.

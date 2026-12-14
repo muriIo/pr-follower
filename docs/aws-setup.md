@@ -447,6 +447,8 @@ python3 -m json.tool taskdef.json >/dev/null && echo "taskdef.json is valid JSON
 
 Optional: to let only members of your GitHub organization sign in, add `{"name": "ALLOWED_GITHUB_ORGS", "value": "acme"}` to the api's `environment` (comma-separated for several). The app must be installed on that organization with its *Members: read* permission accepted; leavers lose access within 15 minutes. See [`production-setup.md`](production-setup.md) §13.11, including what an existing deployment must do to adopt it.
 
+Optional: review bots' findings in the PR drawer are on by default (one GitHub call per drawer open, with the reader's token). To turn them off, add `{"name": "BOT_REVIEWS_ENABLED", "value": "false"}` to the api's `environment` ([`production-setup.md`](production-setup.md) §13.12).
+
 Create the cluster, register the definition and start the service:
 
 ```bash

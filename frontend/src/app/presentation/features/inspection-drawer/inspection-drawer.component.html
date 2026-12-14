@@ -80,6 +80,7 @@
     <app-checks-panel [checks]="drawer().checks" />
 
     <app-review-list [reviews]="drawer().reviews" />
+    <app-bot-findings />
 
     @if (drawer().isDep) {
       <app-dependabot-impact
