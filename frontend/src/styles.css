@@ -512,3 +512,40 @@ app-notification-list { display: contents; }
 .pf-notif-kind .pf-note { padding-left: 36px; font-size: 12px; }
 .pf-notif-push { font-size: 12px; }
 @media (max-width: 640px) { .pf-notif { width: 100%; border-left: 0; } }
+
+/* readiness face: the body of a seat card's back (docs/implementation-plan.md §6). Motion is transform and opacity only. */
+app-readiness-face { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.pf-ready-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.pf-ready-list.is-stale { opacity: .7; }
+.pf-ready-stale { font-size: 12px; color: var(--text-3); }
+.pf-ready-checking { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--text-2); animation: pf-ready-pulse 1.6s ease-in-out infinite; }
+.pf-ready-failed { padding: var(--space-2) var(--space-3); font-size: 12px; }
+.pf-ready-row { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-2); border-radius: 6px; }
+.pf-ready-row:hover { background: var(--surface-hover); }
+.pf-ready-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.pf-ready-row.is-skipped, .pf-ready-row.is-done { color: var(--text-2); }
+.pf-ready-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--text-3); font-size: 11px; font-weight: 600; line-height: 1; color: var(--text-2); }
+.pf-ready-icon.is-done { color: var(--canvas); background: var(--emerald); border-color: var(--emerald); }
+.pf-ready-icon.is-missing { border-color: var(--amber); }
+.pf-ready-icon.is-unknown { border-style: dashed; }
+.pf-ready-icon.is-not_applicable, .pf-ready-icon.is-dismissed { border-color: var(--border); color: var(--text-3); }
+.pf-ready-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pf-ready-title { font-weight: 500; color: var(--text); }
+.pf-ready-row.is-skipped .pf-ready-title { color: var(--text-2); }
+.pf-ready-evidence, .pf-ready-note { font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
+/* The reason is one line until clicked, then it wraps in full. */
+.pf-ready-why { display: block; max-width: 100%; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-ready-why:hover { color: var(--text); }
+.pf-ready-row.is-open .pf-ready-why { white-space: normal; overflow: visible; }
+.pf-ready-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+.pf-ready-done-toggle { align-self: flex-start; padding: var(--space-1) var(--space-2); font-size: 12px; color: var(--text-2); }
+.pf-ready-done-toggle:hover { color: var(--text); text-decoration: underline; }
+.pf-ready-toast { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: 8px; background: var(--elevated); font-size: 12px; }
+.pf-ready-row.is-ticking .pf-ready-icon { animation: pf-ready-tick .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.pf-ready-row.is-ticking .pf-ready-title { animation: pf-ready-settle 1s ease both; }
+@keyframes pf-ready-tick { from { transform: scale(.6); } to { transform: scale(1); } }
+@keyframes pf-ready-settle { from { opacity: 1; } 60% { opacity: 1; } to { opacity: .6; } }
+@keyframes pf-ready-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) {
+  .pf-ready-checking, .pf-ready-row.is-ticking .pf-ready-icon, .pf-ready-row.is-ticking .pf-ready-title { animation: none; }
+}
