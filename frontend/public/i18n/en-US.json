@@ -22,6 +22,8 @@
   "seats.ci.noneTip": "No open PR in this repository has reported CI checks.",
   "seats.codeowners.none": "No CODEOWNERS",
   "seats.codeowners.noneTip": "This repository has no CODEOWNERS file, so no review is assigned by ownership.",
+  "seats.readiness.title": "Repository readiness",
+  "seats.readiness.back": "Back to PRs",
   "ci.none": "No CI",
   "seats.kpi.yourTurn": "Your Turn",
   "seats.kpi.dependabot": "Dependabot",

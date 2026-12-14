@@ -91,6 +91,8 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   'seats.ci.noneTip': 'Nenhum PR aberto deste repositório recebeu checks de CI.',
   'seats.codeowners.none': 'Sem CODEOWNERS',
   'seats.codeowners.noneTip': 'Este repositório não tem arquivo CODEOWNERS: nenhuma revisão é atribuída por dono.',
+  'seats.readiness.title': 'Prontidão do repositório',
+  'seats.readiness.back': 'Voltar aos PRs',
   'ci.none': 'Sem CI',
   'seats.kpi.yourTurn': 'Sua Vez',
   'seats.kpi.dependabot': 'Dependabot',

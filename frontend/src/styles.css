@@ -139,8 +139,10 @@ a.pf-check-name:hover { text-decoration: underline; }
 .pf-filter:hover { background: var(--surface); color: var(--text); }
 .pf-filter.is-active { color: var(--text); background: var(--surface-hover); border-color: var(--focus); }
 .pf-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; }
-.pf-seat { display: flex; flex-direction: column; min-height: 272px; padding-bottom: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; transition: border-color .3s; }
-.pf-seat.is-fresh { border-color: var(--focus); }
+.pf-seat { position: relative; min-height: 272px; }
+/* Both faces of a seat share this look; the PR face sizes the card and the readiness face is laid over it. */
+.pf-seat-face { display: flex; flex-direction: column; min-height: 272px; padding-bottom: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; transition: border-color .3s; }
+.pf-seat.is-fresh .pf-seat-face { border-color: var(--focus); }
 .pf-seat-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-4) var(--space-4) var(--space-3); }
 .pf-seat-name { min-width: 0; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .pf-seat-ci { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; white-space: nowrap; }
@@ -163,6 +165,66 @@ button.pf-badge:hover { filter: brightness(1.2); }
 .pf-srow-note { font-size: 12px; color: var(--text-2); }
 @container pf-main (max-width: 720px) { .pf-seats { grid-template-columns: minmax(0, 1fr); } }
 .pf-seat-empty { flex: 1; display: flex; align-items: center; padding: 0 8px; color: var(--text-3); }
+/* seat flip: the card turns over to its readiness face (docs/implementation-plan.md §6). Only transform and opacity move. */
+/* A box, not display: contents: the card's IntersectionObserver needs one to see it on screen, and the lift its z-index. */
+app-seat-card { display: block; position: relative; transform-style: preserve-3d; }
+app-seat-card > .pf-seat { height: 100%; }
+app-seat-card.is-lifted { z-index: 3; }
+.pf-seats { perspective: 1200px; }
+.pf-seat { transform-style: preserve-3d; }
+.pf-seat-flip { position: relative; min-height: inherit; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.34, 1.3, .64, 1); }
+.pf-seat.is-flipped .pf-seat-flip { transform: rotateY(180deg); }
+.pf-seat-face { position: relative; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.pf-seat-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+.pf-seat-back-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* The shadow sits on its own layer so only its opacity grows while the card lifts. */
+.pf-seat::before { content: ""; position: absolute; inset: 0; border-radius: 8px; box-shadow: 0 18px 40px rgba(0, 0, 0, .55); opacity: 0; pointer-events: none; }
+.pf-seat.is-flipping { animation: pf-seat-lift .6s ease-in-out; }
+.pf-seat.is-flipping::before { animation: pf-seat-shadow .6s ease-in-out; }
+/* The face's edge darkens as it passes 90 degrees. */
+.pf-seat-face::after { content: ""; position: absolute; inset: 0; border-radius: 8px; background: #000; opacity: 0; pointer-events: none; }
+.pf-seat.is-flipping .pf-seat-face::after { animation: pf-seat-edge .6s linear; }
+@keyframes pf-seat-lift { 0%, 100% { transform: scale(1); } 30%, 70% { transform: scale(1.04); } }
+@keyframes pf-seat-shadow { 0%, 100% { opacity: 0; } 30%, 70% { opacity: 1; } }
+@keyframes pf-seat-edge { 0%, 100% { opacity: 0; } 50% { opacity: .55; } }
+/* The top line is the same on both faces so the flip keeps the eye in place; it keeps its height when readiness is unknown. */
+.pf-seat-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 28px; padding: var(--space-3) var(--space-4) 0; }
+.pf-seat-ready { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; border-radius: 6px; color: var(--text-2); font-size: 12px; }
+.pf-seat-ready:hover { color: var(--text); }
+.pf-seat-ready-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-seat-gear, .pf-seat-turnback { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; border: 1px solid var(--border); border-radius: 50%; color: var(--text-3); }
+.pf-seat-gear:hover, .pf-seat-turnback:hover { color: var(--text); border-color: var(--text-3); }
+.pf-seat-gear svg { transition: transform .6s cubic-bezier(.34, 1.3, .64, 1); }
+.pf-seat.is-flipped .pf-seat-gear svg { transform: rotate(90deg); }
+.pf-seat-back-title { margin: 0; min-width: 0; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+.pf-seat-back .pf-seat-top { justify-content: flex-start; gap: var(--space-3); padding-bottom: var(--space-3); }
+.pf-seat-name:focus, .pf-seat-back-title:focus { outline: none; }
+.pf-seat-ready:focus-visible, .pf-seat-gear:focus-visible, .pf-seat-turnback:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Off screen or in a hidden tab the card jumps to its final state. */
+.pf-seat.is-instant .pf-seat-flip, .pf-seat.is-instant .pf-seat-gear svg { transition: none; }
+/* The progress ring: neutral colours, never red. */
+.pf-ring { flex: none; }
+.pf-ring-track { stroke: var(--border); }
+.pf-ring-fill { stroke: var(--text-2); }
+.pf-ring.is-complete .pf-ring-fill { stroke: var(--emerald); }
+.pf-ring-check { stroke: var(--emerald); }
+.pf-ring.is-failed .pf-ring-fill { stroke: var(--text-3); opacity: .5; }
+.pf-ring-unknown { fill: var(--text-3); }
+.pf-ring.is-animated .pf-ring-fill { transition: stroke-dashoffset .5s ease; }
+.pf-ring.is-checking { animation: pf-ring-pulse 1.6s ease-in-out infinite; animation-play-state: paused; }
+.pf-ring.is-checking.is-animated { animation-play-state: running; }
+@keyframes pf-ring-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) {
+  .pf-seat-flip, .pf-seat-gear svg { transition: none; }
+  .pf-seat.is-flipped .pf-seat-flip { transform: none; }
+  .pf-seat.is-flipped .pf-seat-gear svg { transform: none; }
+  .pf-seat.is-flipping, .pf-seat.is-flipping::before, .pf-seat.is-flipping .pf-seat-face::after { animation: none; }
+  .pf-seat-face { backface-visibility: visible; -webkit-backface-visibility: visible; transition: opacity .25s ease; }
+  .pf-seat-back { transform: none; opacity: 0; }
+  .pf-seat.is-flipped .pf-seat-back { opacity: 1; }
+  .pf-seat.is-flipped .pf-seat-front { opacity: 0; }
+  .pf-ring.is-animated .pf-ring-fill { transition: none; }
+}
 .pf-pr { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 7px 8px; border: 1px solid transparent; border-radius: 6px; transition: background-color .12s; }
 .pf-pr:hover { background: var(--surface-hover); }
 .pf-pr.is-sel { border-color: var(--focus); background: var(--surface-hover); }
@@ -316,7 +378,7 @@ button.pf-blast-head { white-space: normal; text-align: left; border-bottom-colo
    them, so the canvas / drawer gaps apply between a view's header, filters and lists. */
 app-sidebar-nav, app-inspection-drawer,
 app-seats-view, app-codeowners-inbox-view, app-dependabot-radar-view, app-timeline-view, app-repository-import-view,
-app-page-header, app-batch-merge-bar, app-seat-card,
+app-page-header, app-batch-merge-bar,
 app-dependabot-impact, app-changed-files, app-review-list { display: contents; }
 /* The dot component wraps its <span>; without this the span is plain inline and renders at 0x0. */
 app-status-dot { display: inline-flex; align-items: center; flex: none; }
@@ -366,7 +428,7 @@ app-status-dot { display: inline-flex; align-items: center; flex: none; }
 a.pf-btn { text-decoration: none; }
 
 /* Repository access lost (installation webhooks, ADR-0010) */
-.pf-seat-no-access { border-color: rgba(244, 63, 94, .35); }
+.pf-seat-no-access .pf-seat-face { border-color: rgba(244, 63, 94, .35); }
 .pf-seat-access { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid rgba(244, 63, 94, .35); border-radius: 6px; background: rgba(244, 63, 94, .10); color: #FB7185; font-size: 12px; line-height: 1.4; }
 .pf-seat-access-fix { flex: none; }
 
