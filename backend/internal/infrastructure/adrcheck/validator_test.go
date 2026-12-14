@@ -264,6 +264,8 @@ func (u *UseCase) ExecuteWithoutContext(id uint64) error { return nil }
 				"<span>{{ 'k.ok' | t }}</span>\n" +
 				"<app-badge label=\"Usa API que quebra\" />\n" +
 				"<app-badge [label]=\"'k.ok' | t\" />\n",
+			// Angular's deferrable views are control flow, not display text.
+			"src/app/presentation/common/lazy/lazy.component.html": "@defer (when open()) {\n  <app-panel />\n} @placeholder (minimum 500ms) {\n  <span>{{ 'k.ok' | t }}</span>\n} @loading (after 100ms) {\n  <span>{{ 'k.ok' | t }}</span>\n} @error {\n  <span>{{ 'k.ok' | t }}</span>\n}\n",
 		}
 		for rel, content := range files {
 			path := filepath.Join(fe, filepath.FromSlash(rel))
@@ -290,7 +292,7 @@ func (u *UseCase) ExecuteWithoutContext(id uint64) error { return nil }
 				t.Errorf("expected violation containing %q, got:\n%s", want, joined)
 			}
 		}
-		for _, allowed := range []string{"store.ts:3", "store.ts:4", "locale.store.ts", "fixtures.ts", "store.spec.ts"} {
+		for _, allowed := range []string{"store.ts:3", "store.ts:4", "locale.store.ts", "fixtures.ts", "store.spec.ts", "lazy.component.html"} {
 			if strings.Contains(joined, allowed) {
 				t.Errorf("%s is allowed and must not be reported:\n%s", allowed, joined)
 			}
