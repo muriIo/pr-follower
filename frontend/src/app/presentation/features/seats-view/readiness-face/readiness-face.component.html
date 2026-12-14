@@ -1,0 +1,93 @@
+<ng-template #row let-item let-kind="kind">
+  <li class="pf-ready-row is-{{ kind }}" [class.is-ticking]="ticking().has(item.key)" [class.is-open]="openWhy().has(item.key)" tabindex="0" [attr.data-row]="item.key">
+    <span class="pf-ready-icon is-{{ item.dismissal ? 'dismissed' : item.state }}" role="img" [attr.aria-label]="'readiness.face.state.' + (item.dismissal ? 'dismissed' : item.state) | t">
+      {{ item.dismissal || item.state === 'not_applicable' ? '–' : item.state === 'done' ? '✓' : item.state === 'unknown' ? '?' : '' }}
+    </span>
+    <div class="pf-ready-main">
+      <span class="pf-ready-title">{{ 'readiness.item.' + item.key + '.title' | t }}</span>
+      @if (item.evidencePath && kind === 'done') {
+        <span class="pf-ready-evidence">{{ item.evidencePath }}</span>
+      }
+      @if (item.dismissal; as dismissal) {
+        <span class="pf-ready-note">{{ 'readiness.face.dismissedBy' | t: { login: dismissal.byLogin } }}</span>
+      }
+      @if (item.state === 'unknown' && item.key === 'branch_protection') {
+        <span class="pf-ready-note" data-hint>{{ 'readiness.face.unknownHint' | t }}</span>
+      }
+      <button type="button" class="pf-ready-why" [attr.aria-expanded]="openWhy().has(item.key)" (click)="toggleWhy(item.key)">
+        {{ 'readiness.item.' + item.key + '.why' | t }}
+      </button>
+      @if (kind === 'attention') {
+        <div class="pf-ready-actions">
+          @if (createUrl(item); as url) {
+            <a class="pf-btn pf-btn-sm pf-btn-primary" data-action="create" [href]="url" target="_blank" rel="noopener">{{ 'readiness.face.create' | t }}</a>
+            @if (item.template) {
+              <button type="button" class="pf-btn pf-btn-sm" (click)="copyTemplate(item)">
+                {{ copied() === item.key ? ('readiness.face.copied' | t) : ('readiness.face.copy' | t) }}
+              </button>
+            }
+          } @else if (item.docsUrl) {
+            <a class="pf-btn pf-btn-sm" data-action="docs" [href]="item.docsUrl" target="_blank" rel="noopener">{{ 'readiness.face.docs' | t }}</a>
+          }
+          <button type="button" class="pf-btn pf-btn-sm" [disabled]="busy()" (click)="dismiss(item.key)">{{ 'readiness.face.dismiss' | t }}</button>
+        </div>
+      }
+      @if (item.dismissal) {
+        <div class="pf-ready-actions">
+          <button type="button" class="pf-btn pf-btn-sm" [disabled]="busy()" (click)="restore(item.key)">{{ 'readiness.face.restore' | t }}</button>
+        </div>
+      }
+    </div>
+  </li>
+</ng-template>
+
+@if (actionError(); as message) {
+  <app-notice-bar [text]="message" (dismissed)="clearActionError()" />
+}
+@if (failed()) {
+  <div class="pf-notice pf-ready-failed" role="status" data-check-failed>
+    <span class="pf-notice-text">{{ failedMessage() }}</span>
+    <button type="button" class="pf-btn pf-btn-sm" [disabled]="busy()" (click)="recheck()">{{ 'readiness.face.recheck' | t }}</button>
+  </div>
+}
+@if (checking()) {
+  <p class="pf-ready-checking" role="status" data-checking>{{ 'readiness.face.verifying' | t }}</p>
+}
+@if (loading()) {
+  <p class="pf-ready-checking" role="status" data-loading>{{ 'readiness.face.loading' | t }}</p>
+}
+@if (view(); as checklist) {
+  @if (failed()) {
+    <p class="pf-ready-stale">{{ 'readiness.face.stale' | t }}</p>
+  }
+  <ul class="pf-ready-list" [class.is-stale]="failed()" data-attention [attr.aria-label]="'readiness.face.list' | t">
+    @for (item of attention(); track item.key) {
+      <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: item, kind: 'attention' }" />
+    }
+  </ul>
+  @if (done().length > 0) {
+    <button type="button" class="pf-ready-done-toggle" [attr.aria-expanded]="doneOpen()" (click)="doneOpen.set(!doneOpen())">
+      {{ doneLabel() }}
+    </button>
+    @if (doneOpen()) {
+      <ul class="pf-ready-list">
+        @for (item of done(); track item.key) {
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: item, kind: 'done' }" />
+        }
+      </ul>
+    }
+  }
+  @if (skipped().length > 0) {
+    <ul class="pf-ready-list" [attr.aria-label]="'readiness.face.group.skipped' | t">
+      @for (item of skipped(); track item.key) {
+        <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: item, kind: 'skipped' }" />
+      }
+    </ul>
+  }
+}
+@if (undoOffered()) {
+  <div class="pf-ready-toast" role="status" data-toast>
+    <span>{{ 'readiness.face.undoToast' | t }}</span>
+    <button type="button" class="pf-btn pf-btn-sm" (click)="undo()">{{ 'readiness.face.undo' | t }}</button>
+  </div>
+}

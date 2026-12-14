@@ -12,7 +12,7 @@ Last reviewed: 2026-11-25 (every commit since the 2026-11-16 review checked agai
 ## Next up
 
 In order of value:
-1. **P1** The repository readiness checklist, the first slice of [Repository readiness & review signals](#13-repository-readiness--review-signals).
+1. **P1** Bot reviews for the reviewer, the second slice of [Repository readiness & review signals](#13-repository-readiness--review-signals) (needs its design round).
 2. **P2** A periodic background resync, so a repository nobody syncs after downtime does not stay stale ([PR state](#3-pr-state-from-github)).
 3. **P2** Notifications with the panel closed (Web Push), the second slice of the notification center ([Live updates](#7-live-updates--timeline)).
 
@@ -195,8 +195,9 @@ Decisions and open questions: [`business-and-distribution.md`](business-and-dist
 
 ## 13. Repository readiness & review signals
 
-AI review bots (CodeRabbit, Copilot, Claude...) serve the PR author and already read a repository's guideline files themselves; PR Follower serves the reviewer instead, and does not run checks GitHub Actions already runs. Three slices, each an option for the operator, designed 2026-12-13. Design: [`implementation-plan.md` §6](implementation-plan.md#6-repository-readiness-designed-2026-12-13-not-built-yet).
+AI review bots (CodeRabbit, Copilot, Claude...) serve the PR author and already read a repository's guideline files themselves; PR Follower serves the reviewer instead, and does not run checks GitHub Actions already runs. Three slices, each an option for the operator, designed 2026-12-13. Design: [`implementation-plan.md` §6](implementation-plan.md#6-repository-readiness-designed-and-built-2026-12-13).
 
-- [ ] **P1** Readiness checklist per repository: eight items (CODEOWNERS, default branch protected, CI workflows, agent guidelines, AI review bot active, PR template, `dependabot.yml`, linter config) found from one Git Trees call plus stored reviews, kept fresh by pushes and syncs, checked by a queue in Postgres drained 10 at a time; shown as a ring on the seat card, whose readiness face (the card flips) guides the team to add what is missing or dismiss what does not apply. No new GitHub permission.
+- [x] **P1** Readiness checklist per repository: eight items (CODEOWNERS, default branch protected, CI workflows, agent guidelines, AI review bot active, PR template, `dependabot.yml`, linter config) found from one Git Trees call plus stored reviews, kept fresh by pushes and syncs, checked by a queue in Postgres drained 10 at a time; shown as a ring on the seat card, whose readiness face (the card flips) guides the team to add what is missing or dismiss what does not apply. No new GitHub permission.
 - [ ] **P1** Bot reviews for the reviewer: recognise review bots' reviews and comments (`pr_reviews.reviewer_type`, added by the checklist), show them condensed in the drawer, scoped to the reader's owned files first, with whether the author resolved each finding (`pull_request_review_thread`). Overlaps the conversation comments missing from the turn ([CODEOWNERS inbox](#4-codeowners-inbox-minha-vez)). Needs its own design round.
 - [ ] **P1** "Brief me": an optional AI briefing for the reviewer from an operator-supplied API key (off unless set), with the readiness catalog's rule files as context. Needs its own design round, including where company code may be sent.
+- [ ] **P2** Confirm the readiness checklist against real GitHub: whether the new-file page fills in the template from `?value=` (else the row's "copiar template" is the path), whether the app's token sees a branch's `protected` flag on a private repository, and how Copilot's reviews arrive (`user.type`), which decides whether it counts as a review bot.

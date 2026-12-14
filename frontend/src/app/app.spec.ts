@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { provideAppGateways } from './app.config';
 import { AuthStore } from './application/stores/auth.store';
+import { READINESS_GATEWAY } from './domain/gateways/readiness.gateways';
+import { HttpReadinessGateway } from './infrastructure/http/http-readiness.gateway';
 
 describe('App', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -37,5 +39,11 @@ describe('App', () => {
     fixture.detectChanges();
     expect(compiled.querySelector('.pf-brand')?.textContent).toContain('PR Follower');
     expect(compiled.querySelector('.pf-title')?.textContent).toContain('Seats de Repositórios');
+  });
+
+  it('binds the readiness gateway to its HTTP adapter', () => {
+    TestBed.configureTestingModule({ providers: [...provideAppGateways()] });
+
+    expect(TestBed.inject(READINESS_GATEWAY, null)).toBeInstanceOf(HttpReadinessGateway);
   });
 });

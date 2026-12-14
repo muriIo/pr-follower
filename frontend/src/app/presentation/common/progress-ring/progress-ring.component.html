@@ -1,0 +1,47 @@
+<svg
+  class="pf-ring"
+  viewBox="0 0 24 24"
+  aria-hidden="true"
+  [attr.width]="size()"
+  [attr.height]="size()"
+  [class.is-checking]="state() === 'checking'"
+  [class.is-failed]="state() === 'failed'"
+  [class.is-complete]="state() === 'complete'"
+  [class.is-animated]="animate()"
+>
+  <circle class="pf-ring-track" cx="12" cy="12" r="10" fill="none" stroke-width="3" />
+  <circle
+    class="pf-ring-fill"
+    cx="12"
+    cy="12"
+    r="10"
+    fill="none"
+    stroke-width="3"
+    stroke-linecap="round"
+    transform="rotate(-90 12 12)"
+    [attr.stroke-dasharray]="circumference"
+    [attr.stroke-dashoffset]="offset()"
+  />
+  @if (state() === 'complete') {
+    <path
+      class="pf-ring-check"
+      d="M7.5 12.5l3 3 6-6.5"
+      fill="none"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  }
+  @if (state() === 'failed') {
+    <text
+      class="pf-ring-unknown"
+      x="12"
+      y="16.2"
+      text-anchor="middle"
+      font-size="12"
+      font-weight="600"
+    >
+      ?
+    </text>
+  }
+</svg>

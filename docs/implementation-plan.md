@@ -94,7 +94,7 @@ Visual source of truth: `design/references/` (Claude Design export; tokens porte
   - **Dependabot PR:** verdict card, dependency path graph, release notes / CVE digest, blast-radius snippets.
   - **CODEOWNERS PR:** diff of owned files only, teammate review status, claim, approve / request changes / snooze.
 
-## 6. Repository readiness (designed 2026-12-13, not built yet)
+## 6. Repository readiness (designed and built 2026-12-13)
 
 The first slice of "Repository readiness & review signals" ([roadmap §13](roadmap.md#13-repository-readiness--review-signals)). Review bots (CodeRabbit, Copilot, Claude...) serve the PR author; PR Follower serves the reviewer. A repository's readiness checklist shows which of the things that make review work are in place, guides the team to add the missing ones, and is the catalog the later slices (bot reviews scoped to owned files, an optional "brief me" with an operator's API key) read. Every slice is an option the operator can rely on without it being forced: the checklist only reads, sends nothing out and needs no new GitHub permission.
 
