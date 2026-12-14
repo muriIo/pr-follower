@@ -22,13 +22,14 @@ type ReviewFacts struct {
 
 // DeriveReviewFacts reads the recorded reviews: each reviewer's latest decision (approve, request
 // changes, dismissed) stands, comments never undo one. Commits compare against the head, so a
-// new push makes older reviews stale without any bookkeeping.
+// new push makes older reviews stale without any bookkeeping. A review bot's review is nobody's
+// decision.
 func DeriveReviewFacts(reviews []entity.PullRequestReview, pr entity.PullRequest, myLogin string) ReviewFacts {
 	decision := map[string]entity.PullRequestReview{}
 	var latestMine entity.PullRequestReview
 	haveMine := false
 	for _, r := range reviews {
-		if r.State == entity.ReviewUnknown {
+		if r.State == entity.ReviewUnknown || r.IsBot() {
 			continue
 		}
 		login := strings.ToLower(r.ReviewerLogin)

@@ -17,6 +17,12 @@ func review(id int64, login string, state entity.ReviewState, sha string, minute
 	}
 }
 
+// botReview marks r as written by a GitHub App account, as GitHub's user.type says.
+func botReview(r entity.PullRequestReview) entity.PullRequestReview {
+	r.ReviewerType = "Bot"
+	return r
+}
+
 func TestDeriveReviewFacts(t *testing.T) {
 	t.Parallel()
 	pr := entity.PullRequest{AuthorLogin: "alice", HeadSHA: "head"}
@@ -41,6 +47,12 @@ func TestDeriveReviewFacts(t *testing.T) {
 			"a teammate approved the head",
 			[]entity.PullRequestReview{review(1, "bob", entity.ReviewApproved, "head", 1)},
 			service.ReviewFacts{TeammateApprovedAtSHA: "head", TeammateApprovedBy: "bob"},
+		},
+		{
+			"a review bot's approval is no teammate's approval",
+			[]entity.PullRequestReview{review(1, "coderabbitai[bot]", entity.ReviewApproved, "head", 1),
+				botReview(review(2, "copilot-pull-request-reviewer", entity.ReviewApproved, "head", 2))},
+			service.ReviewFacts{},
 		},
 		{
 			"the author approving their own PR is nobody's approval",

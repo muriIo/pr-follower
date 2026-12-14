@@ -9,6 +9,7 @@ import (
 // AuthorTurnReasons says why a PR the reader wrote is back in their hands, most pressing first;
 // none while it is with its reviewers. Reviews count only on the head commit: a push answers
 // everything said about older code. A draft is still being written, so it is never a turn.
+// Review bots never move the turn: their findings are information for the reviewer.
 func AuthorTurnReasons(reviews []entity.PullRequestReview, pr entity.PullRequest, readerLogin string) []entity.AuthorTurnReason {
 	if readerLogin == "" || !strings.EqualFold(readerLogin, pr.AuthorLogin) || pr.State != entity.PRStateOpen || pr.IsDraft {
 		return nil
@@ -20,7 +21,7 @@ func AuthorTurnReasons(reviews []entity.PullRequestReview, pr entity.PullRequest
 	for i := range reviews {
 		r := &reviews[i]
 		login := strings.ToLower(r.ReviewerLogin)
-		if r.State == entity.ReviewUnknown || login == "" {
+		if r.State == entity.ReviewUnknown || login == "" || r.IsBot() {
 			continue
 		}
 		if login == author {
