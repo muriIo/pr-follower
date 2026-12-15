@@ -634,6 +634,7 @@ func writeDomainError(w http.ResponseWriter, err error) {
 // statusAndCode maps a domain error to its HTTP status and the stable code the client translates.
 func statusAndCode(err error) (int, string) {
 	status, code := http.StatusInternalServerError, "internal"
+	var busy *entity.BriefRetryError
 	switch {
 	// "Brief me" failures (ADR-0018), the same codes entity.BriefErrorCode stores on a failed brief.
 	case errors.Is(err, entity.ErrBriefOff):
@@ -644,6 +645,8 @@ func statusAndCode(err error) (int, string) {
 		status, code = http.StatusBadGateway, "brief_key_refused"
 	case errors.Is(err, entity.ErrBriefModelNotFound):
 		status, code = http.StatusBadGateway, "brief_model_not_found"
+	case errors.As(err, &busy):
+		status, code = http.StatusBadGateway, "brief_provider_busy"
 	case errors.Is(err, entity.ErrBriefProviderUnavailable):
 		status, code = http.StatusBadGateway, "brief_provider_unavailable"
 	case errors.Is(err, entity.ErrBriefPromptCut):

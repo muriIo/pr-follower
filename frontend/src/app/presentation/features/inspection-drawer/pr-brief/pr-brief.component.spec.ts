@@ -101,6 +101,16 @@ describe('PrBriefComponent', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('BRIEF_MAX_INPUT_BYTES');
   });
 
+  it('says the provider is busy, and when to come back only if it said so', () => {
+    const alert = (time: string) => {
+      TestBed.resetTestingModule();
+      const { el } = render({ prId: 1, status: 'error', view: view(null), failure: { code: toActionErrorCode('brief_provider_busy'), detail: '', time } });
+      return el.querySelector('[role="alert"]')?.textContent;
+    };
+    expect(alert('')).toContain('tente de novo em alguns minutos');
+    expect(alert('18:26')).toContain('tente de novo às 18:26');
+  });
+
   it('says the provider account has no credits and who can fix it', () => {
     const { el } = render({ prId: 1, status: 'error', view: view(null), failure: { code: toActionErrorCode('brief_no_credits'), detail: '', time: '' } });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('sem créditos');

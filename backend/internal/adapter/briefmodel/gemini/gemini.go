@@ -263,7 +263,10 @@ func (m *Model) classify(resp *http.Response, body []byte, idempotent bool) erro
 		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefModelNotFound, detail))
 	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode == http.StatusServiceUnavailable:
 		wait, told := retryDelay(resp.Header, e)
-		retry := &entity.BriefRetryError{RetryAt: time.Now().Add(wait), Detail: detail}
+		retry := &entity.BriefRetryError{Detail: detail}
+		if told {
+			retry.RetryAt = time.Now().Add(wait)
+		}
 		if told && wait <= maxRetryWait {
 			return resilience.RetryAfter(retry, wait)
 		}
@@ -279,8 +282,8 @@ func (m *Model) classify(resp *http.Response, body []byte, idempotent bool) erro
 	return resilience.Permanent(wrapped)
 }
 
-// retryDelay is when to come back: the body's RetryInfo ("34s"), else Retry-After in seconds, else a
-// suggested minute.
+// retryDelay is when to come back: the body's RetryInfo ("34s"), else Retry-After in seconds
+// (false without either).
 func retryDelay(h http.Header, e apiError) (time.Duration, bool) {
 	for _, d := range e.Error.Details {
 		if wait, err := time.ParseDuration(d.RetryDelay); err == nil && wait >= 0 {
@@ -290,5 +293,5 @@ func retryDelay(h http.Header, e apiError) (time.Duration, bool) {
 	if secs, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After"))); err == nil && secs >= 0 {
 		return time.Duration(secs) * time.Second, true
 	}
-	return time.Minute, false
+	return 0, false
 }

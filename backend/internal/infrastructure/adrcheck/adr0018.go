@@ -31,7 +31,7 @@ var (
 	// briefAPICodes are the codes the API sends for brief failures; the SPA must know each one.
 	briefAPICodes = []string{
 		"brief_off", "brief_misconfigured", "brief_key_refused", "brief_model_not_found",
-		"brief_provider_unavailable", "brief_prompt_cut", "brief_no_credits", "brief_daily_limit", "brief_repository_disabled",
+		"brief_provider_unavailable", "brief_provider_busy", "brief_prompt_cut", "brief_no_credits", "brief_daily_limit", "brief_repository_disabled",
 	}
 )
 

@@ -235,7 +235,10 @@ func (m *Model) call(ctx context.Context, method, target string, payload []byte,
 		return nil, resilience.Permanent(fmt.Errorf("%w: %s has nothing at %s (is the API address right, /v1 included?)", entity.ErrBriefProviderUnavailable, m.host(), req.URL.Path))
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		wait, told := retryAfter(resp.Header)
-		retry := &entity.BriefRetryError{RetryAt: time.Now().Add(wait), Detail: detail}
+		retry := &entity.BriefRetryError{Detail: detail}
+		if told {
+			retry.RetryAt = time.Now().Add(wait)
+		}
 		if told && wait <= maxRetryWait {
 			return nil, resilience.RetryAfter(retry, wait)
 		}
@@ -278,12 +281,12 @@ func noCredits(body []byte, status int) bool {
 	return e.Error.Type == "insufficient_quota"
 }
 
-// retryAfter reads Retry-After in seconds; without one it suggests a minute.
+// retryAfter reads Retry-After in seconds (false without one).
 func retryAfter(h http.Header) (time.Duration, bool) {
 	if secs, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After"))); err == nil && secs >= 0 {
 		return time.Duration(secs) * time.Second, true
 	}
-	return time.Minute, false
+	return 0, false
 }
 
 func (m *Model) host() string {

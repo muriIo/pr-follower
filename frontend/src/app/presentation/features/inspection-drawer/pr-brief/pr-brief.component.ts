@@ -71,6 +71,8 @@ export class PrBriefComponent {
   protected readonly errorReason = computed(() => {
     const s = this.state();
     const code = s?.failure?.code ?? (s?.view?.brief?.status === 'failed' ? s.view.brief.errorCode || 'unknown' : '');
-    return code ? this.locale.translate(`actions.error.${code}`, { detail: s?.failure?.detail ?? '', time: s?.failure?.time ?? '' }) : '';
+    const time = s?.failure?.time ?? '';
+    const key = code === 'brief_provider_busy' && time ? `${code}.at` : code;
+    return key ? this.locale.translate(`actions.error.${key}`, { detail: s?.failure?.detail ?? '', time }) : '';
   });
 }

@@ -48,6 +48,13 @@ func TestBriefRetryError_IsProviderUnavailableAndKeepsItsTime(t *testing.T) {
 	}
 }
 
+func TestBriefRetryError_SaysATimeOnlyWhenTheProviderGaveOne(t *testing.T) {
+	t.Parallel()
+	if got := (&entity.BriefRetryError{Detail: "overloaded"}).Error(); got != "the ai provider is unavailable: overloaded" {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestBriefErrorCode_NamesEveryBriefFailure(t *testing.T) {
 	t.Parallel()
 	for err, code := range map[error]string{
@@ -55,7 +62,7 @@ func TestBriefErrorCode_NamesEveryBriefFailure(t *testing.T) {
 		entity.ErrBriefKeyRefused: "brief_key_refused", entity.ErrBriefModelNotFound: "brief_model_not_found",
 		entity.ErrBriefPromptCut:  "brief_prompt_cut",
 		entity.ErrBriefNoCredits:  "brief_no_credits",
-		&entity.BriefRetryError{}: "brief_provider_unavailable", entity.ErrBriefDailyLimit: "brief_daily_limit",
+		&entity.BriefRetryError{}: "brief_provider_busy", entity.ErrBriefProviderUnavailable: "brief_provider_unavailable", entity.ErrBriefDailyLimit: "brief_daily_limit",
 		entity.ErrBriefRepositoryDisabled: "brief_repository_disabled", entity.ErrNotFound: "",
 	} {
 		if got := entity.BriefErrorCode(fmt.Errorf("x: %w", err)); got != code {

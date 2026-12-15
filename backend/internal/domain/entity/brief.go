@@ -18,8 +18,8 @@ var (
 	ErrBriefKeyRefused = errors.New("the ai provider refused the key")
 	// ErrBriefModelNotFound means the provider does not serve the configured model (BRIEF_MODEL).
 	ErrBriefModelNotFound = errors.New("the ai provider does not serve the model")
-	// ErrBriefProviderUnavailable means the provider is down, unreachable, or rate limited past
-	// retries. A BriefRetryError says when to try again, when the provider said.
+	// ErrBriefProviderUnavailable means the provider gave no usable answer: down, unreachable or
+	// refusing the request. A BriefRetryError is one that is only busy.
 	ErrBriefProviderUnavailable = errors.New("the ai provider is unavailable")
 	// ErrBriefPromptCut means the provider read only part of the prompt: its context window is
 	// smaller than BRIEF_MAX_INPUT_BYTES. Trying again does not help; the operator changes one of them.
@@ -33,14 +33,17 @@ var (
 	ErrBriefRepositoryDisabled = errors.New("ai briefs are turned off for this repository")
 )
 
-// BriefRetryError is a provider that asked to be called again later (a rate limit or an overload
-// with Retry-After). It matches ErrBriefProviderUnavailable.
+// BriefRetryError is a provider that is busy (an overload or a rate limit) and works again by itself.
+// RetryAt is zero when the provider gave no time. It matches ErrBriefProviderUnavailable.
 type BriefRetryError struct {
 	RetryAt time.Time
 	Detail  string
 }
 
 func (e *BriefRetryError) Error() string {
+	if e.RetryAt.IsZero() {
+		return fmt.Sprintf("%v: %s", ErrBriefProviderUnavailable, e.Detail)
+	}
 	return fmt.Sprintf("%v: %s, retry at %s", ErrBriefProviderUnavailable, e.Detail, e.RetryAt.UTC().Format(time.RFC3339))
 }
 
@@ -248,6 +251,7 @@ func (r ConversationReview) IsBotReview() bool { return r.AuthorType == "Bot" }
 // BriefErrorCode is the API code of a brief failure ("" when err is not one): the same code the
 // HTTP layer sends, stored on a failed brief so the panel phrases it in the reader's language.
 func BriefErrorCode(err error) string {
+	var busy *BriefRetryError
 	switch {
 	case err == nil:
 		return ""
@@ -259,6 +263,8 @@ func BriefErrorCode(err error) string {
 		return "brief_key_refused"
 	case errors.Is(err, ErrBriefModelNotFound):
 		return "brief_model_not_found"
+	case errors.As(err, &busy):
+		return "brief_provider_busy"
 	case errors.Is(err, ErrBriefProviderUnavailable):
 		return "brief_provider_unavailable"
 	case errors.Is(err, ErrBriefPromptCut):
