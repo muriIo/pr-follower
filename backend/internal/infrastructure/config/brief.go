@@ -135,7 +135,7 @@ func CheckBriefSettings(getenv func(string) string) BriefSettings {
 	return s
 }
 
-// selfHosted: a server on localhost or a private address, which often takes no key (Ollama, vLLM).
+// selfHosted: a server on localhost, a private address or an internal host name, which often takes no key (Ollama, vLLM).
 func selfHosted(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && raw != "" && isLocalHost(u.Hostname())
@@ -148,16 +148,26 @@ func checkBriefBaseURL(raw string, add func(code, variable, format string, args 
 		return
 	}
 	if u.Scheme == "http" && !isLocalHost(u.Hostname()) {
-		add("base_url_insecure", "BRIEF_BASE_URL", "BRIEF_BASE_URL uses plain http to %s: use https, or http only to localhost or a private address", u.Hostname())
+		add("base_url_insecure", "BRIEF_BASE_URL", "BRIEF_BASE_URL uses plain http to %s: use https, or http only to localhost, a private address or an internal host name (a single label like ollama, *.svc.cluster.local, *.internal)", u.Hostname())
 	}
 }
 
+// isLocalHost: localhost, a private address, or a name public DNS does not serve: a single label
+// (a Compose or Kubernetes service), *.svc.cluster.local, or *.internal (reserved for private use).
+// The name is judged as written, not resolved, so the check stays pure.
 func isLocalHost(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate()
 	}
-	ip := net.ParseIP(host)
-	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "" {
+		return false
+	}
+	if !strings.Contains(host, ".") {
+		// Some resolvers read 134744072 and 0x08080808 as public addresses, so a label starts with a letter.
+		return host[0] >= 'a' && host[0] <= 'z'
+	}
+	return strings.HasSuffix(host, ".svc.cluster.local") || strings.HasSuffix(host, ".internal")
 }
 
 func briefNumber(raw string, fallback, lo, hi int, code, variable string, add func(code, variable, format string, args ...any)) int {

@@ -73,6 +73,27 @@ func TestCheckBriefSettings_ReportsEveryProblemAtOnce(t *testing.T) {
 	}
 }
 
+// A self-hosted server is reached by its Compose or Kubernetes service name, or a private DNS zone:
+// plain http is fine there and it often takes no key. Anything that could be public is neither.
+func TestCheckBriefSettings_InternalHostNames(t *testing.T) {
+	t.Parallel()
+	check := func(host string) string {
+		return strings.Join(codes(config.CheckBriefSettings(envOf(map[string]string{
+			"BRIEF_PROVIDER": "openai", "BRIEF_MODEL": "m", "BRIEF_BASE_URL": "http://" + host + ":11434/v1",
+		}))), ",")
+	}
+	for _, host := range []string{"ollama", "Ollama", "vllm-gpu", "ollama.ai.svc.cluster.local", "ollama.ai.svc.cluster.local.", "llm.acme.internal", "host.docker.internal", "[::1]", "10.0.3.7"} {
+		if got := check(host); got != "" {
+			t.Errorf("%s is internal: problems = %q", host, got)
+		}
+	}
+	for _, host := range []string{"llm.example.com", "internal.example.com", "llm.notinternal", "svc.cluster.local.example.com", "cluster.local", "8.8.8.8", "134744072", "0x08080808", "[2001:4860:4860::8888]"} {
+		if got := check(host); got != "key_missing,base_url_insecure" {
+			t.Errorf("%s may be public: problems = %q", host, got)
+		}
+	}
+}
+
 func TestCheckBriefSettings_SuggestsTheClosestProvider(t *testing.T) {
 	t.Parallel()
 	s := config.CheckBriefSettings(envOf(map[string]string{"BRIEF_PROVIDER": "antropic", "BRIEF_API_KEY": "k"}))
