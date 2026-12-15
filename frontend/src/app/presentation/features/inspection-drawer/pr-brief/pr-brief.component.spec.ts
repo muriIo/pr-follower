@@ -101,6 +101,14 @@ describe('PrBriefComponent', () => {
     expect(button('Gerar resumo')).toBeUndefined();
   });
 
+  it('names the missing setting of an OpenAI-compatible provider', () => {
+    for (const [code, variable] of [['model_missing', 'BRIEF_MODEL'], ['base_url_missing', 'BRIEF_BASE_URL']]) {
+      TestBed.resetTestingModule();
+      const { el } = render({ prId: 1, status: 'ready', view: view(null), failure: null }, { ...READY, state: 'misconfigured', problems: [code] });
+      expect(el.textContent).toContain(variable);
+    }
+  });
+
   it('says the team turned briefs off in this repository', () => {
     const { el, button } = render({ prId: 1, status: 'ready', view: view(null, { repositoryDisabled: true, disabledBy: 'ana' }), failure: null });
     expect(el.textContent).toContain('A equipe desligou os resumos por IA neste repositório (por @ana).');

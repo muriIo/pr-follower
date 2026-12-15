@@ -636,6 +636,8 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   "timeline.event.repository.briefs_enabled": "{actor} ligou os resumos por IA em {repo}",
   "timeline.event.pull_request.brief_ready": "Resumo por IA pronto em #{pr}",
   "timeline.event.brief.status_changed": "Provedor de IA dos resumos mudou de estado",
+  "brief.problem.model_missing": "Falta BRIEF_MODEL: peça para quem opera o painel dizer qual modelo o servidor usa.",
+  "brief.problem.base_url_missing": "Falta BRIEF_BASE_URL: peça para quem opera o painel informar o endereço da API compatível com OpenAI.",
 };
 
 @Injectable({ providedIn: 'root' })

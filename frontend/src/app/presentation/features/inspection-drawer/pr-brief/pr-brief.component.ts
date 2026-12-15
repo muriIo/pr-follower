@@ -13,6 +13,8 @@ const PROBLEMS: ReadonlySet<string> = new Set([
   'provider_unknown',
   'provider_not_available',
   'key_missing',
+  'model_missing',
+  'base_url_missing',
   'base_url_invalid',
   'base_url_insecure',
   'daily_limit_invalid',

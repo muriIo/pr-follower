@@ -642,5 +642,7 @@
   "timeline.event.repository.briefs_disabled": "{actor} turned AI briefs off in {repo}",
   "timeline.event.repository.briefs_enabled": "{actor} turned AI briefs on in {repo}",
   "timeline.event.pull_request.brief_ready": "AI brief ready on #{pr}",
-  "timeline.event.brief.status_changed": "The AI brief provider changed state"
+  "timeline.event.brief.status_changed": "The AI brief provider changed state",
+  "brief.problem.model_missing": "BRIEF_MODEL is missing: ask whoever runs the panel to name the model the server serves.",
+  "brief.problem.base_url_missing": "BRIEF_BASE_URL is missing: ask whoever runs the panel to set the OpenAI-compatible API's address."
 }
