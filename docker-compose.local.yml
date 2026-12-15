@@ -54,6 +54,13 @@ services:
       ALLOWED_GITHUB_ORGS: ${ALLOWED_GITHUB_ORGS:-}
       # Optional: false hides review bots' findings in the PR drawer; on when empty.
       BOT_REVIEWS_ENABLED: ${BOT_REVIEWS_ENABLED:-}
+      # Optional: "Brief me" (AI briefs in the drawer); off while BRIEF_PROVIDER is empty. Key stays in .env.
+      BRIEF_PROVIDER: ${BRIEF_PROVIDER:-}
+      BRIEF_API_KEY: ${BRIEF_API_KEY:-}
+      BRIEF_MODEL: ${BRIEF_MODEL:-}
+      BRIEF_BASE_URL: ${BRIEF_BASE_URL:-}
+      BRIEF_DAILY_LIMIT_PER_USER: ${BRIEF_DAILY_LIMIT_PER_USER:-}
+      BRIEF_MAX_INPUT_BYTES: ${BRIEF_MAX_INPUT_BYTES:-}
     volumes:
       - ./backend:/app
       - go-mod-cache:/go/pkg/mod

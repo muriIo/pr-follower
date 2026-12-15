@@ -228,6 +228,12 @@ On the app's **General** page:
 | `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` | no | `25` / `10` | Defaults. Values that are not positive numbers fall back to them. |
 | `ALLOWED_GITHUB_ORGS` | no | `acme` or `acme,acme-labs` | Comma-separated organization logins, case-insensitive. Set: only members (public or private) of at least one of them can sign in, and users who leave lose their access within 15 minutes (§13.11). Unset or empty: sign-in is open to every GitHub account. Needs `GITHUB_APP_ID` and the key: without them the API refuses to start. |
 | `BOT_REVIEWS_ENABLED` | no | `false` | Review bots' findings in the PR drawer (§13.12). On when unset; `false`, `0`, `off` or `no` turns them off. |
+| `BRIEF_PROVIDER` | no | `anthropic` | "Brief me", AI briefs in the PR drawer (§13.13). Off when unset. The only provider this version ships is `anthropic`; `openai`, `opencode` and `gemini` are recognised and reported as not available yet. |
+| `BRIEF_API_KEY` | with a provider | `sk-ant-...` | Secret. The provider's API key. Logged only as its last four characters. |
+| `BRIEF_MODEL` | no | `claude-sonnet-5-5` | The model briefs use; the provider's default when unset. |
+| `BRIEF_BASE_URL` | no | `https://llm-gateway.internal` | A gateway that speaks the provider's API (for example a company proxy). `https`, or `http` only to localhost or a private address. Unset: the provider's own API. |
+| `BRIEF_DAILY_LIMIT_PER_USER` | no | `30` | Briefs each user may generate per 24 hours (1 to 10000). Reading a brief someone already made is free. |
+| `BRIEF_MAX_INPUT_BYTES` | no | `200000` | The most prompt one brief sends (10000 to 4000000); larger diffs are cut, largest first, and the brief says so. |
 
 Variables marked **Secret** go in the secret manager; the rest is plain configuration and can live beside it in a non-secret store (a ConfigMap on Kubernetes, `deploy/kubernetes/api.yaml` reads `pr-follower-config` when it exists). The API reads all of them once, at start: after changing one, restart it (§13.4).
 
@@ -250,6 +256,9 @@ ALLOWED_ORIGIN=https://app.example.com
 ALLOWED_GITHUB_ORGS=acme
 # Optional: hide review bots' findings in the PR drawer (§13.12); on when unset
 # BOT_REVIEWS_ENABLED=false
+# Optional: AI briefs in the PR drawer (§13.13); off when unset. The key is a secret.
+# BRIEF_PROVIDER=anthropic
+# BRIEF_API_KEY=sk-ant-...
 ```
 
 One variable per line, unquoted, with no spaces around `=`.
@@ -668,6 +677,27 @@ The PR drawer has a **Revisões de bots** section: what review bots (CodeRabbit,
 The panel shows each bot's avatar from `avatars.githubusercontent.com`; a browser or proxy that blocks it gets a generic bot icon instead. A Content-Security-Policy on the panel must allow that host in `img-src` to show the avatars.
 
 To turn it off, set `BOT_REVIEWS_ENABLED=false` (§6.1) and restart every API replica: the API stops calling GitHub for it and the drawer hides the section.
+
+### 13.13 AI briefs ("Brief me")
+
+The PR drawer can show a **Resumo**: a short AI briefing of the PR from the reader's side (what changed in their files, risks, open threads, what the repository's rules ask, questions for the author), made when the reader clicks **Gerar resumo**. It is **off** until you set `BRIEF_PROVIDER`, because it is the one feature that sends company code outside the deployment ([ADR-0018](adr/0018-company-code-leaves-only-to-the-operators-ai-provider.md)).
+
+**What is sent, and where.** Only to the provider you configure, and only: the PR's title, description, author, branches and file list; the patches of the files the reader owns through CODEOWNERS (other files' patches never), trimmed to `BRIEF_MAX_INPUT_BYTES`; the PR conversation (comments, reviews, review threads); and the repository's agent guidelines and PR template, read at the base branch. The drawer says so, with the provider and model, before the first click. The model gets no tools and its answer is shown as plain text, labelled "Gerado por IA — confira antes de decidir".
+
+**Turn it on.**
+1. Get an API key from the provider (Anthropic: the Claude Console). Use a key for this deployment only, so you can revoke it alone.
+2. Put `BRIEF_API_KEY` in the secret store and set `BRIEF_PROVIDER=anthropic` (optionally `BRIEF_MODEL`, `BRIEF_BASE_URL`, the limits) as in §6.1.
+3. Before rolling it out, run the check as a one-off with the same environment: `server -check-config` (in the image: `docker run --rm --env-file api.env $REGISTRY/pr-follower-api:$TAG server -check-config`). It lists every setting problem with its fix and probes the provider with one read that spends no tokens; it exits non-zero on any error.
+4. Restart every API replica. The log shows one line such as `brief: provider=anthropic model=claude-sonnet-5-5 host=api.anthropic.com key=…XYZ4 state=ready`.
+5. The API needs outbound HTTPS to the provider's host (`api.anthropic.com`, or your `BRIEF_BASE_URL`): allow it in any egress firewall.
+
+**Status.** A wrong setting never stops the API: briefs turn off and say why. The API probes the provider after start and every 30 minutes (one replica at a time) and records `ready`, `key_refused`, `model_not_found` or `unreachable`; a generation refused for the key or the model updates it at once. Any signed-in user sees it in the drawer ("Resumo indisponível" with a hint to pass on) and at `GET /api/v1/brief/status` (provider, model, host and state; never the key or the full base URL).
+
+**Per repository.** The back of each seat card has an "Ajustes" group with **Resumos por IA**: any follower can turn briefs off for that repository, and the timeline records who did.
+
+**Cost and limits.** Each user may generate `BRIEF_DAILY_LIMIT_PER_USER` briefs a day (30 by default); a brief is cached per commit, owned files and language, so a teammate with the same files reads it for free. Briefs are stored in Postgres (`pr_briefs`) with the provider and model that made them.
+
+**Rotate the key** like any secret (§13.4): update it and restart; the probe checks the new one. **Turn it off** by unsetting `BRIEF_PROVIDER` and restarting: the drawer loses the section and nothing more is sent. Stored briefs stay in the database and are not shown.
 
 ## Troubleshooting
 

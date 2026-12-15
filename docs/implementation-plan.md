@@ -169,6 +169,8 @@ The second slice of "Repository readiness & review signals" ([roadmap §13](road
 
 ## 8. "Brief me" (designed 2026-12-14)
 
+*Slice 1 (Anthropic) built 2026-12-14; awaiting its check against the real API ([roadmap §13](roadmap.md#13-repository-readiness--review-signals)).*
+
 The third slice of "Repository readiness & review signals" ([roadmap §13](roadmap.md#13-repository-readiness--review-signals)). A reviewer opening the drawer asks for a short AI briefing of the PR from their side: what changed in the files they own, what the conversation and the bots already raised, what the repository's own rules ask a reviewer to check. Unlike every earlier slice, this one **sends company code to a third party**, so it is off unless the operator configures a provider, a team can keep a repository out of it, and the drawer says what is sent and where before the first click.
 
 **Providers, one per build slice.** The operator picks one provider for the deployment; the reader never chooses. Each provider is one adapter behind a `port.BriefModel` (`Brief(ctx, BriefPrompt) (BriefText, error)`), built and verified on its own, in this order:
