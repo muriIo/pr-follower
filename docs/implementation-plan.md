@@ -167,6 +167,50 @@ The second slice of "Repository readiness & review signals" ([roadmap §13](road
 
 **Verified on real GitHub (2026-12-14, public PRs):** Copilot's, CodeRabbit's and Claude's threads all arrive with `author.__typename = "Bot"` and logins without `[bot]` (`copilot-pull-request-reviewer`, `coderabbitai`, `claude`); the severity markers above are the ones they write today; the condenser was run over 60 real bot threads from 12 bots. Still to see in a deployment: the call made with a GitHub App user token (the check used a CLI OAuth token).
 
-## 8. Status
+## 8. "Brief me" (designed 2026-12-14)
+
+The third slice of "Repository readiness & review signals" ([roadmap §13](roadmap.md#13-repository-readiness--review-signals)). A reviewer opening the drawer asks for a short AI briefing of the PR from their side: what changed in the files they own, what the conversation and the bots already raised, what the repository's own rules ask a reviewer to check. Unlike every earlier slice, this one **sends company code to a third party**, so it is off unless the operator configures a provider, a team can keep a repository out of it, and the drawer says what is sent and where before the first click.
+
+**Providers, one per build slice.** The operator picks one provider for the deployment; the reader never chooses. Each provider is one adapter behind a `port.BriefModel` (`Brief(ctx, BriefPrompt) (BriefText, error)`), built and verified on its own, in this order:
+1. **Anthropic** (Messages API, `x-api-key`, default model `claude-sonnet-5-5`), together with everything below that is not provider-specific.
+2. **OpenAI-compatible** (Chat Completions, `Authorization: Bearer`, `BRIEF_BASE_URL` required): OpenAI itself, Azure OpenAI or LiteLLM gateways, a self-hosted vLLM or Ollama. This is the path for a company that must keep code inside its own network.
+3. **OpenCode** (OpenCode console inference, `https://opencode.ai/inference`, Bearer token): a preset of the Chat Completions adapter with its base URL filled in; every OpenCode model is served there.
+4. **Gemini** (`generativelanguage.googleapis.com/v1beta/models/<model>:generateContent`, `x-goog-api-key`, `system_instruction`).
+
+The drawer's brief footer has "Pedir outro provedor": GitHub's new-issue page on this project with a `provider-request.yml` issue form (provider, API docs link, whether it is self-hosted, why), so requests arrive in one shape. It ships with slice 1.
+
+**Configuration** (documented in `production-setup.md`, the AWS and Floci guides and the upgrade guide; the key is a secret, never logged):
+- `BRIEF_PROVIDER`: `anthropic` | `openai` | `opencode` | `gemini`; unset means off (no provider call, and the drawer has no "Resumo" section). An unknown value fails startup with a clear message, as does a provider set without its key.
+- `BRIEF_API_KEY`, `BRIEF_MODEL` (a per-provider default), `BRIEF_BASE_URL` (optional except for `openai`; lets Anthropic and Gemini go through a gateway too).
+- `BRIEF_DAILY_LIMIT_PER_USER` (default 30 generations; a cache hit is free), `BRIEF_MAX_INPUT_BYTES` (default 200 KB of prompt).
+
+**What is sent** (the answer to "where may company code go": to the one provider the operator set, and only this):
+- The PR's title, description, author, base and head branches, and the list of every changed file's name with its counts.
+- **The patches of the files the reader owns** (their stored CODEOWNERS match, as the drawer's files use), largest-first trimmed to fit `BRIEF_MAX_INPUT_BYTES` and saying so; other files' patches never.
+- **The conversation:** conversation-tab comments, review bodies with their state, and review threads with their replies (human and bot, bot findings condensed by the §7 condenser), read live in one GraphQL call with the reader's token, like the bot findings. Nothing of it is stored by this call (the separate roadmap item about storing conversation comments for the turn engine stays separate).
+- **The repository's rule files**, from the readiness catalog's evidence paths (agent guidelines, PR template), read at the **base** branch so a PR cannot rewrite the rules that brief its own review; 32 KB each at most.
+
+Everything from the PR is untrusted: the prompt fences it as data, the model gets no tools, and the brief is advisory text only. The drawer labels it "Gerado por IA — confira antes de decidir".
+
+**Output.** The model is asked for JSON with fixed fields, each a short list of plain-text lines: `summary` (one or two sentences), `your_files` (what changed in the reader's files), `risks`, `open_threads` (unanswered questions and unresolved findings), `rule_checks` (what the repository's rules ask that this PR touches), `questions` (what the reader might ask the author). Parsing is lenient: unknown fields are dropped, a body that is not JSON is shown as a single plain-text block. No HTML or markdown from the model reaches the panel. The brief is written in the reader's locale (`pt-BR` or `en-US`).
+
+**Generation and cache** (ADR-0012: any replica serves any request):
+- `POST /api/v1/repositories/{owner}/{name}/pulls/{number}/brief` generates; `GET` returns the cached brief or `{"enabled": false}` / `{"repository_disabled": true}`. Followers only, 404 otherwise; identity from the session.
+- `pr_briefs(pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes, trimmed, created_by, created_at, error_code)`, unique on the first four columns. A generation claims its row with a compare-and-set (`status = 'generating'`); a second click on any replica joins it and gets the result through a `pull_request.brief_ready` SSE event. A claim older than two minutes may be taken again.
+- A reader whose owned files and locale match someone else's brief for the same head gets it for free. The brief shows the commit and time it was made for; it is marked stale when the head moved or a review arrived after it, and "Gerar de novo" makes a new one (the old row is replaced).
+- Cancellable end to end (ADR-0007: `AbortSignal`, `X-Operation-ID`); a cancelled generation releases its claim. The provider call is a `POST`, so `resilience.RetryNonIdempotent` retries only on rate limits and `Retry-After`; 400/401/404/422 are permanent.
+- **Errors** (ADR-0013): new codes `brief_provider_auth` (the key was refused), `brief_provider_unavailable` (provider down or rate-limited past retries), `brief_daily_limit`, each in `KNOWN_CODES` with `actions.error.<code>` in both locales.
+
+**Per-repository switch.** The readiness face's reserved "Ajustes" group gets "Resumos por IA" (shown only when a provider is set): on by default, and any follower can turn it off. `repository_brief_optouts(repository_id, disabled_by, disabled_at)` stores it, `PUT`/`DELETE /api/v1/repositories/{id}/brief-optout` sets it idempotently, and turning it off or on goes on the timeline with who did it. While it is off, the API refuses to generate for that repository and the drawer says the team turned it off.
+
+**UX: a "Resumo" section at the top of the drawer.**
+- *Before the first brief:* one line saying what will be sent and where ("Envia o diff dos seus arquivos, a conversa e as regras do repositório para Anthropic (claude-sonnet-5-5)") and the "Gerar resumo" button.
+- *Generating:* a skeleton with "Cancelar"; other readers who join see the same state.
+- *Ready:* the summary first, then the non-empty groups in this order: seus arquivos, riscos, pendências na conversa, regras do repositório, perguntas para o autor. The footer shows the commit and time, "trecho cortado" when trimmed, the provider and model, "Gerar de novo" and "Pedir outro provedor". A stale brief keeps showing with a "desatualizado" tag.
+- *Error:* the ADR-0013 message and "Tentar de novo". The rest of the drawer is unaffected.
+
+**Build slices** (each its own PR with `make check` green): (1) core + Anthropic + per-repo switch + issue form; (2) OpenAI-compatible; (3) OpenCode; (4) Gemini. Each provider slice adds its adapter, its provider name, its docs and a contract test against a recorded response, and is checked once against the real API before its roadmap item is ticked.
+
+## 9. Status
 
 What is done and what is open, by module: [`roadmap.md`](roadmap.md). Tick items off there in the PR that finishes them.
