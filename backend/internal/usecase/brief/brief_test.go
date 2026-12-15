@@ -61,6 +61,8 @@ type memStore struct {
 	optouts map[uint64]entity.BriefOptout
 	status  map[string]entity.BriefProviderStatus
 	claims  map[string]time.Time
+	// loseClaims: another run has taken every claim over by the time its holder releases it.
+	loseClaims bool
 }
 
 func newMemStore() *memStore {
@@ -134,16 +136,21 @@ func (s *memStore) RestoreBrief(_ context.Context, k entity.BriefKey, run string
 	return true, nil
 }
 
-func (s *memStore) ReleaseBrief(ctx context.Context, k entity.BriefKey, run string) error {
+func (s *memStore) ReleaseBrief(ctx context.Context, k entity.BriefKey, run string) (bool, error) {
+	if s.loseClaims {
+		return false, nil
+	}
 	if ok, _ := s.RestoreBrief(ctx, k, run); ok {
-		return nil
+		return true, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if cur, ok := s.briefs[k]; ok && cur.Status == entity.BriefGenerating && cur.RunID == run {
-		delete(s.briefs, k)
+	cur, ok := s.briefs[k]
+	if !ok || cur.Status != entity.BriefGenerating || cur.RunID != run {
+		return false, nil
 	}
-	return nil
+	delete(s.briefs, k)
+	return true, nil
 }
 
 func (s *memStore) RecordBriefUsage(_ context.Context, user uint64, run string, at time.Time) error {
@@ -234,12 +241,13 @@ func (s *memStore) ClaimBriefProbe(_ context.Context, st entity.BriefProviderSta
 type fakeGitHub struct {
 	files     []entity.ChangedFile
 	conv      entity.PullRequestConversation
+	err       error             // fails ListPullRequestFiles
 	ruleFiles map[string]string // "path@ref" -> content
 	reads     []string
 }
 
 func (g *fakeGitHub) ListPullRequestFiles(context.Context, string, string, string, int) ([]entity.ChangedFile, error) {
-	return g.files, nil
+	return g.files, g.err
 }
 
 func (g *fakeGitHub) ReadPullRequestConversation(context.Context, string, string, string, int) (entity.PullRequestConversation, error) {
@@ -606,11 +614,29 @@ func TestBrief_CancelReleasesTheClaimAndIsNotCounted(t *testing.T) {
 	if got, _ := f.uc.Get(context.Background(), ana, "acme/web", 5, "pt-BR"); got.Brief != nil {
 		t.Fatalf("the claim is released: %+v", got.Brief)
 	}
+	if !slices.Contains(f.events.types(), entity.EventBriefReady) {
+		t.Fatal("whoever waits on the run is told it ended")
+	}
 	if n, _ := f.store.CountBriefUsage(context.Background(), ana.ID, t0.Add(-time.Hour)); n != 0 {
 		t.Fatal("a cancelled generation is not counted")
 	}
 	if f.model.calls() != 1 {
 		t.Fatalf("calls = %d", f.model.calls())
+	}
+}
+
+func TestBrief_AReleaseIsAnnouncedOnlyByTheRunThatHeldTheClaim(t *testing.T) {
+	t.Parallel()
+	for _, lost := range []bool{false, true} {
+		f := newFixture(t)
+		f.gh.err = entity.ErrGitHubUnavailable
+		f.store.loseClaims = lost
+		if _, err := f.uc.Generate(context.Background(), ana, "acme/web", 5, "pt-BR", false); !errors.Is(err, entity.ErrGitHubUnavailable) {
+			t.Fatalf("err = %v", err)
+		}
+		if told := slices.Contains(f.events.types(), entity.EventBriefReady); told == lost {
+			t.Errorf("claim lost %v: announced %v", lost, told)
+		}
 	}
 }
 

@@ -225,8 +225,8 @@ export class BriefStore {
         return;
       }
       const now = this.state();
-      if (now?.prId === prId && now.status === 'error' && view.brief?.status === 'ready' && view.brief.createdAt === now.view?.brief?.createdAt) {
-        return; // "Gerar de novo" failed and the old brief was kept: the reason stays beside it
+      if (now?.prId === prId && now.status === 'error' && now.view && view.brief?.status !== 'generating' && view.brief?.createdAt === now.view.brief?.createdAt) {
+        return; // the reader's generation failed and nothing was made since: the reason stays
       }
       this.state.set({ prId, status: view.brief?.status === 'generating' ? 'generating' : 'ready', view, failure: null });
     } catch (error: unknown) {

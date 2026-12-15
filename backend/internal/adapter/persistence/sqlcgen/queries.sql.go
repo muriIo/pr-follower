@@ -2292,7 +2292,7 @@ func (q *Queries) RecordRepositoryCIPresence(ctx context.Context, arg RecordRepo
 	return result.RowsAffected()
 }
 
-const releaseBrief = `-- name: ReleaseBrief :exec
+const releaseBrief = `-- name: ReleaseBrief :execrows
 DELETE FROM pr_briefs
 WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
   AND status = 'generating' AND run_id = $5
@@ -2306,15 +2306,18 @@ type ReleaseBriefParams struct {
 	RunID          string `json:"run_id"`
 }
 
-func (q *Queries) ReleaseBrief(ctx context.Context, arg ReleaseBriefParams) error {
-	_, err := q.db.ExecContext(ctx, releaseBrief,
+func (q *Queries) ReleaseBrief(ctx context.Context, arg ReleaseBriefParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, releaseBrief,
 		arg.PullRequestID,
 		arg.HeadSha,
 		arg.OwnedFilesHash,
 		arg.Locale,
 		arg.RunID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const replaceReadinessCheckTrigger = `-- name: ReplaceReadinessCheckTrigger :exec

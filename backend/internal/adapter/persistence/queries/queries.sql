@@ -640,7 +640,7 @@ SET status = 'ready', claimed_at = NULL
 WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
   AND status = 'generating' AND run_id = $5 AND body <> '';
 
--- name: ReleaseBrief :exec
+-- name: ReleaseBrief :execrows
 DELETE FROM pr_briefs
 WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
   AND status = 'generating' AND run_id = $5;

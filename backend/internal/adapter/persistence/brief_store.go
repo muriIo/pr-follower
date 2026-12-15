@@ -125,15 +125,16 @@ func (s *BriefStore) RestoreBrief(ctx context.Context, key entity.BriefKey, runI
 	return n > 0, err
 }
 
-func (s *BriefStore) ReleaseBrief(ctx context.Context, key entity.BriefKey, runID string) error {
+func (s *BriefStore) ReleaseBrief(ctx context.Context, key entity.BriefKey, runID string) (bool, error) {
 	if restored, err := s.RestoreBrief(ctx, key, runID); err != nil || restored {
-		return err
+		return restored, err
 	}
 	// A cancel must still release its claim: ignore the request's cancellation (ADR-0007).
 	ctx = context.WithoutCancel(ctx)
-	return s.q.ReleaseBrief(ctx, sqlcgen.ReleaseBriefParams{
+	n, err := s.q.ReleaseBrief(ctx, sqlcgen.ReleaseBriefParams{
 		PullRequestID: int64(key.PullRequestID), HeadSha: key.HeadSHA, OwnedFilesHash: key.OwnedFilesHash, Locale: key.Locale, RunID: runID,
 	})
+	return n > 0, err
 }
 
 func (s *BriefStore) RecordBriefUsage(ctx context.Context, userID uint64, runID string, at time.Time) error {

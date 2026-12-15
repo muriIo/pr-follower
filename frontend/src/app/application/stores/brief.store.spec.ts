@@ -172,6 +172,30 @@ describe('BriefStore', () => {
     expect(store.state()?.view?.brief?.body.summary).toEqual(['New.']);
   });
 
+  it('keeps why a first generation failed when its end is announced, and shows a brief made since', async () => {
+    const fetchBrief = vi.fn<BriefGateway['fetchBrief']>().mockResolvedValueOnce(view()).mockResolvedValueOnce(view()).mockResolvedValueOnce(view(brief()));
+    const { store, workspace } = setup({ fetchBrief, generateBrief: vi.fn().mockRejectedValue(new ActionError('github_unavailable')) });
+    open(workspace, 1);
+    await vi.waitFor(() => expect(store.state()?.status).toBe('ready'));
+    await store.generate();
+    live(workspace, 'pull_request.brief_ready', 1);
+    await vi.waitFor(() => expect(fetchBrief).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.state()).toMatchObject({ status: 'error', failure: { code: 'github_unavailable' } });
+
+    live(workspace, 'pull_request.brief_ready', 1); // another reader made one
+    await vi.waitFor(() => expect(store.state()).toMatchObject({ status: 'ready', failure: null }));
+  });
+
+  it('offers to generate again when someone else’s generation is cancelled', async () => {
+    const fetchBrief = vi.fn<BriefGateway['fetchBrief']>().mockResolvedValueOnce(view(brief('generating'))).mockResolvedValueOnce(view());
+    const { store, workspace } = setup({ fetchBrief });
+    open(workspace, 1);
+    await vi.waitFor(() => expect(store.state()?.status).toBe('generating'));
+    live(workspace, 'pull_request.brief_ready', 1);
+    await vi.waitFor(() => expect(store.state()).toMatchObject({ status: 'ready', view: view() }));
+  });
+
   it('waits for someone else’s generation and reads the brief when it is ready', async () => {
     const fetchBrief = vi.fn<BriefGateway['fetchBrief']>().mockResolvedValueOnce(view(brief('generating'))).mockResolvedValueOnce(view(brief()));
     const { store, workspace } = setup({ fetchBrief });
