@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -53,16 +54,7 @@ func (uc *UseCase) ResyncReporting(ctx context.Context, userID uint64, report fu
 		}
 		report(entity.SyncProgress{Total: len(followed), Done: i, Current: repo.FullName})
 		res.Repositories++
-		target := entity.InstallationRepository{
-			GitHubRepoID: repo.GitHubRepoID, InstallationID: repo.InstallationID,
-			Owner: repo.Owner, Name: repo.Name, FullName: repo.FullName, DefaultBranch: repo.DefaultBranch,
-		}
-		stats, err := uc.backfillOpenPullRequests(ctx, token, repo, target, true)
-		var closed, merged int
-		if err == nil {
-			closed, merged, err = uc.closeMissingPullRequests(ctx, token, actor, repo, stats.open)
-		}
-		if err != nil {
+		if err := uc.resyncOne(ctx, token, actor, repo, &res); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return res, context.Cause(ctx)
 			}
@@ -78,14 +70,59 @@ func (uc *UseCase) ResyncReporting(ctx context.Context, userID uint64, report fu
 			}
 			continue
 		}
-		res.Added += stats.added
-		res.Updated += stats.updated
-		res.Closed += closed
-		res.Merged += merged
-		uc.requestReadiness(ctx, repo) // the check itself skips the tree when the branch head did not move
 	}
 	report(entity.SyncProgress{Total: len(followed), Done: len(followed)})
 	return res, nil
+}
+
+// ResyncRepository is Resync for one repository the user follows (entity.ErrNotFound when they do
+// not). With nothing else to go on with, a failure is the answer instead of a line in the result.
+func (uc *UseCase) ResyncRepository(ctx context.Context, userID, repositoryID uint64) (entity.SyncResult, error) {
+	res := entity.SyncResult{Repositories: 1}
+	if ctx.Err() != nil {
+		return entity.SyncResult{}, context.Cause(ctx)
+	}
+	followed, err := uc.repos.ListFollowedByUser(ctx, userID)
+	if err != nil {
+		return entity.SyncResult{}, err
+	}
+	i := slices.IndexFunc(followed, func(r entity.Repository) bool { return r.ID == repositoryID })
+	if i < 0 {
+		return entity.SyncResult{}, entity.ErrNotFound
+	}
+	token, err := uc.tokens.AccessToken(ctx, userID)
+	if err != nil {
+		return entity.SyncResult{}, err
+	}
+	if err := uc.resyncOne(ctx, token, uc.actorLogin(ctx, userID), &followed[i], &res); err != nil {
+		if ctx.Err() != nil {
+			return entity.SyncResult{}, context.Cause(ctx)
+		}
+		return entity.SyncResult{}, err
+	}
+	return res, nil
+}
+
+// resyncOne brings one repository in line with GitHub and adds what it found to res.
+func (uc *UseCase) resyncOne(ctx context.Context, token, actor string, repo *entity.Repository, res *entity.SyncResult) error {
+	target := entity.InstallationRepository{
+		GitHubRepoID: repo.GitHubRepoID, InstallationID: repo.InstallationID,
+		Owner: repo.Owner, Name: repo.Name, FullName: repo.FullName, DefaultBranch: repo.DefaultBranch,
+	}
+	stats, err := uc.backfillOpenPullRequests(ctx, token, repo, target, true)
+	if err != nil {
+		return err
+	}
+	closed, merged, err := uc.closeMissingPullRequests(ctx, token, actor, repo, stats.open)
+	if err != nil {
+		return err
+	}
+	res.Added += stats.added
+	res.Updated += stats.updated
+	res.Closed += closed
+	res.Merged += merged
+	uc.requestReadiness(ctx, repo) // the check itself skips the tree when the branch head did not move
+	return nil
 }
 
 // closeMissingPullRequests closes the stored open PRs that GitHub did not list, after asking GitHub

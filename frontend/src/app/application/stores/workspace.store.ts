@@ -38,6 +38,8 @@ import { NotificationStore } from './notification.store';
 /** How often the progress of a background sync is read. */
 const SYNC_POLL_MS = 1000;
 
+const repoSyncKey = (repositoryId: number): string => `sync-repo-${repositoryId}`;
+
 /** Failures after which GitHub's state may differ from ours: the workspace is read again (ADR-0013). */
 const REREAD_AFTER: ReadonlySet<string> = new Set(['outcome_unknown', 'conflict', 'checks_running', 'checks_expected', 'not_found']);
 
@@ -183,6 +185,8 @@ export interface SeatCardViewModel {
   readonly repoId?: number | null;
   /** The readiness ring on the card's top line; null before the first check was queued. */
   readonly readiness?: SeatReadinessViewModel | null;
+  /** This repository's own sync; absent when it cannot be synced alone. */
+  readonly sync?: { readonly act: ActionViewModel; readonly run: () => void };
 }
 
 /**
@@ -749,6 +753,9 @@ export class WorkspaceStore {
         stream,
         repoId: r.id ?? null,
         readiness: this.readinessRing(r.readiness),
+        ...(r.id && this.prGateway?.syncRepository
+          ? { sync: { act: this.cancellation.getView(actionsMap, repoSyncKey(r.id)), run: () => void this.runRepositorySync(r.id!) } }
+          : {}),
       };
     });
   });
@@ -1524,6 +1531,30 @@ export class WorkspaceStore {
                 throw err;
               }
             }
+            await this.loadWorkspace(opts);
+          },
+        },
+      ],
+      () => this.syncNote(found),
+      () => this.t('actions.syncCanceled'),
+      (err) => this.failureNote(err),
+    );
+  }
+
+  /** Syncs one repository from its card, whatever the other cards and the global sync are doing. */
+  async runRepositorySync(repositoryId: number): Promise<void> {
+    const key = repoSyncKey(repositoryId);
+    if (this.cancellation.actionsState()[key]?.status === 'running') {
+      return;
+    }
+    let found: SyncResult | null = null;
+    await this.cancellation.run(
+      key,
+      [
+        {
+          label: this.n('actions.syncing', 1),
+          execute: async (opts) => {
+            found = await this.prGateway!.syncRepository!(repositoryId, opts);
             await this.loadWorkspace(opts);
           },
         },

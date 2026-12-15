@@ -28,6 +28,11 @@
             />
             <span class="pf-seat-ready-label">{{ r.label }}</span>
           </button>
+        }
+        @if (seat().sync; as sync) {
+          <app-seat-sync-button [running]="sync.act.running" (sync)="sync.run()" />
+        }
+        @if (seat().readiness) {
           <button
             type="button"
             class="pf-seat-gear"
@@ -62,6 +67,14 @@
           <app-status-dot [dotClass]="seat().ciDot" />{{ seat().ciLabel }}
         </span>
       </header>
+
+      <div class="pf-seat-syncing" aria-live="polite">
+        @if (seat().sync; as sync) {
+          @if (sync.act.running || sync.act.hasNote) {
+            <app-cancellable-action [action]="sync.act" [cancelLabel]="'drawer.cancel' | t" />
+          }
+        }
+      </div>
 
       @if (seat().accessKey; as accessKey) {
         <div class="pf-seat-access" role="status">

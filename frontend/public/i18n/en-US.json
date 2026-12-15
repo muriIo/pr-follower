@@ -12,6 +12,7 @@
   "seats.title": "Repository Seats",
   "seats.subtitle": "Real-time monitoring across followed repositories",
   "seats.sync": "Sync",
+  "seats.syncRepo": "Sync only this repository with GitHub",
   "seats.followRepo": "+ Import repository",
   "seats.filter.all": "All ({count})",
   "seats.filter.turn": "With PRs on my turn ({count})",

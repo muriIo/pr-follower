@@ -202,6 +202,33 @@ describe('SeatCardComponent readiness face', () => {
     expect(top.textContent?.trim()).toBe('');
   });
 
+  it('syncs this repository from its own button, which turns while it runs', () => {
+    const { fixture, q } = setup();
+    expect(q('.pf-seat-sync')).toBeNull(); // the snapshot did not say which repository it is
+    const run = vi.fn();
+    const cancel = vi.fn();
+    const act = { idle: true, running: false, hasNote: false, label: '', pct: 0, note: '', noteCls: 'pf-note', dismissible: false, cancel, dismiss: vi.fn() };
+    fixture.componentRef.setInput('seat', { ...baseSeat(PROGRESS), sync: { act, run } });
+    fixture.detectChanges();
+    expect(q('.pf-seat-sync').getAttribute('aria-label')).toBe('Sincronizar só este repositório com o GitHub');
+    q<HTMLButtonElement>('.pf-seat-sync').click();
+    expect(run).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('seat', { ...baseSeat(PROGRESS), sync: { act: { ...act, idle: false, running: true, label: 'Sincronizando...' }, run } });
+    fixture.detectChanges();
+    expect(q('.pf-seat-sync').getAttribute('aria-disabled')).toBe('true');
+    q<HTMLButtonElement>('.pf-seat-sync').click();
+    expect(run).toHaveBeenCalledTimes(1);
+    const line = q('.pf-seat-syncing');
+    expect(line.textContent).toContain('Sincronizando...');
+    (line.querySelector('button') as HTMLButtonElement).click();
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('seat', { ...baseSeat(PROGRESS), sync: { act: { ...act, hasNote: true, note: 'Sincronizado agora.' }, run } });
+    fixture.detectChanges();
+    expect(q('.pf-seat-syncing').textContent).toContain('Sincronizado agora.');
+  });
+
   it('flips to the readiness face from the gear and from the ring, and back from the turn-back control', () => {
     const { fixture, q } = setup();
     expect(fixture.componentInstance.flipped()).toBe(false);

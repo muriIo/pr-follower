@@ -78,6 +78,7 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   'seats.title': 'Seats de Repositórios',
   'seats.subtitle': 'Monitoramento em tempo real dos repositórios seguidos',
   'seats.sync': 'Sincronizar',
+  'seats.syncRepo': 'Sincronizar só este repositório com o GitHub',
   'seats.followRepo': '+ Importar repositório',
   'seats.access.removed': 'Sem acesso: o GitHub App foi desinstalado ou o repositório foi removido dele.',
   'seats.access.suspended': 'Acesso suspenso: a instalação do GitHub App foi suspensa.',

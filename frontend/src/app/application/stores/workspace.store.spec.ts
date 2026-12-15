@@ -1606,6 +1606,60 @@ describe('WorkspaceStore "Sincronizar"', () => {
   });
 });
 
+describe('WorkspaceStore repository sync', () => {
+  function setup(syncRepository: PullRequestGateway['syncRepository']) {
+    const { prGateway, sseGateway } = createFakeGateways();
+    const gateway = { ...prGateway, fetchWorkspace: vi.fn(async () => null), syncRepository: vi.fn(syncRepository!) };
+    TestBed.configureTestingModule({
+      providers: [
+        ActionCancellationManager,
+        WorkspaceStore,
+        { provide: PULL_REQUEST_GATEWAY, useValue: gateway },
+        { provide: LIVE_EVENT_GATEWAY, useValue: sseGateway },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    store.repos.set([
+      { id: 7, name: 'acme/web', branch: 'main', access: 'active' },
+      { id: 8, name: 'acme/api', branch: 'main', access: 'active' },
+    ]);
+    const card = (name: string) => store.allSeats().find((s) => s.name === name)!.sync!;
+    return { store, gateway, card, t: (key: string, params?: Record<string, string | number>) => TestBed.inject(LocaleStore).translate(key, params) };
+  }
+  const found = { repositories: 1, added: 0, updated: 0, closed: 1, merged: 0, skipped: 0, failed: [] };
+
+  it('syncs one card alone, says on that card what it found, and reloads', async () => {
+    let finish!: () => void;
+    const { gateway, card, t } = setup(() => new Promise((resolve) => (finish = () => resolve(found))));
+    card('acme/web').run();
+    card('acme/web').run(); // a double click is one sync
+    expect(card('acme/web').act.running).toBe(true);
+    expect(card('acme/api').act.running).toBe(false);
+    expect(gateway.fetchWorkspace).not.toHaveBeenCalled();
+
+    finish();
+    await vi.waitFor(() => expect(card('acme/web').act.running).toBe(false));
+    expect(gateway.syncRepository).toHaveBeenCalledTimes(1);
+    expect(gateway.syncRepository).toHaveBeenCalledWith(7, expect.objectContaining({ operationId: expect.any(String) }));
+    expect(gateway.fetchWorkspace).toHaveBeenCalledTimes(1);
+    expect(card('acme/web').act.note).toBe(t('actions.synced.summary', { parts: t('actions.synced.ended.one', { count: 1 }) }));
+    expect(card('acme/api').act.note).toBe('');
+  });
+
+  it('can be canceled, and names a failure on the card', async () => {
+    const canceled = setup((_id, opts) => new Promise((_, reject) => opts!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))));
+    canceled.card('acme/web').run();
+    canceled.card('acme/web').act.cancel();
+    await vi.waitFor(() => expect(canceled.card('acme/web').act.note).toBe(canceled.t('actions.syncCanceled')));
+    TestBed.resetTestingModule();
+
+    const failed = setup(async () => { throw new ActionError('github_unavailable'); });
+    failed.card('acme/web').run();
+    await vi.waitFor(() => expect(failed.card('acme/web').act.note).toBe(failed.t('actions.error.github_unavailable')));
+    expect(failed.card('acme/web').act.dismissible).toBe(true);
+  });
+});
+
 describe('WorkspaceStore notifications', () => {
   function notifiedAbout(pr: PullRequestItem, patch: Partial<NotificationItem> = {}): NotificationItem {
     return {

@@ -106,6 +106,29 @@ func (h *Handler) UnfollowRepository(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+// SyncRepository brings one followed repository in line with GitHub and answers with what it found.
+// It is one repository's reads, like an import, so the request is held open and cancelled with it;
+// every followed repository at once is StartSync. Two at the same time converge (ADR-0011).
+func (h *Handler) SyncRepository(w http.ResponseWriter, r *http.Request) {
+	if !h.importConfigured(w) {
+		return
+	}
+	repoID, err := parseUintParam(r, "id")
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	ctx, release := h.beginOperation(r)
+	defer release()
+
+	result, err := h.deps.ImportUC.ResyncRepository(ctx, currentUserID(r), repoID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": syncResultBody(result)})
+}
+
 // syncConfigured answers 503 when the sync is not set up (no GitHub sign-in on this server).
 func (h *Handler) syncConfigured(w http.ResponseWriter) bool {
 	if h.deps.SyncJobs == nil {
@@ -167,19 +190,7 @@ func syncStatusBody(st syncjob.Status) map[string]any {
 		body["finished_at"] = st.FinishedAt.UTC().Format(time.RFC3339)
 	}
 	if res := st.Result; res != nil {
-		failed := make([]map[string]string, 0, len(res.Failed))
-		for _, f := range res.Failed {
-			_, code := statusAndCode(f.Err)
-			failed = append(failed, map[string]string{"repository": f.Repository, "code": code})
-		}
-		result := map[string]any{
-			"repositories": res.Repositories, "added": res.Added, "updated": res.Updated,
-			"closed": res.Closed, "merged": res.Merged, "skipped": res.Skipped, "failed": failed,
-		}
-		if !res.RateLimitedUntil.IsZero() {
-			result["rate_limited_until"] = res.RateLimitedUntil.UTC().Format(time.RFC3339)
-		}
-		body["result"] = result
+		body["result"] = syncResultBody(*res)
 	}
 	if st.Err != nil {
 		_, code := statusAndCode(st.Err)
@@ -191,4 +202,20 @@ func syncStatusBody(st syncjob.Status) map[string]any {
 		body["error"] = errBody
 	}
 	return body
+}
+
+func syncResultBody(res entity.SyncResult) map[string]any {
+	failed := make([]map[string]string, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		_, code := statusAndCode(f.Err)
+		failed = append(failed, map[string]string{"repository": f.Repository, "code": code})
+	}
+	result := map[string]any{
+		"repositories": res.Repositories, "added": res.Added, "updated": res.Updated,
+		"closed": res.Closed, "merged": res.Merged, "skipped": res.Skipped, "failed": failed,
+	}
+	if !res.RateLimitedUntil.IsZero() {
+		result["rate_limited_until"] = res.RateLimitedUntil.UTC().Format(time.RFC3339)
+	}
+	return result
 }
