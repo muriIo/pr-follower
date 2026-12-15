@@ -24,9 +24,6 @@ import (
 // DefaultHost is OpenAI's own API host, for an operator who points BRIEF_BASE_URL at it.
 const DefaultHost = "api.openai.com"
 
-// requestTimeout bounds one call: a brief is a short answer, the probe a single read.
-const requestTimeout = 90 * time.Second
-
 // maxRetryWait is the longest Retry-After waited for inside a request; a longer one is reported
 // with its time so the reader can come back.
 const maxRetryWait = 10 * time.Second
@@ -58,11 +55,7 @@ var _ port.BriefModel = (*Model)(nil)
 
 // New builds the adapter.
 func New(cfg Config) *Model {
-	client := cfg.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: requestTimeout}
-	}
-	return &Model{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), http: briefmodel.Client(client)}
+	return &Model{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), http: briefmodel.Client(cfg.HTTPClient)}
 }
 
 // Probe lists the served models (GET /models) and looks for the configured one: it spends no tokens
@@ -173,7 +166,13 @@ func (m *Model) call(ctx context.Context, method, target string, payload []byte,
 	if payload != nil {
 		reqBody = bytes.NewReader(payload)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, reqBody)
+	reqCtx := ctx
+	if idempotent {
+		var cancel context.CancelFunc
+		reqCtx, cancel = context.WithTimeout(ctx, briefmodel.ProbeTimeout)
+		defer cancel()
+	}
+	req, err := http.NewRequestWithContext(reqCtx, method, target, reqBody)
 	if err != nil {
 		return nil, resilience.Permanent(fmt.Errorf("%w: build the request to %s", entity.ErrBriefProviderUnavailable, m.host()))
 	}

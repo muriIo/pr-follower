@@ -27,9 +27,6 @@ const (
 	DefaultBaseURL = "https://" + DefaultHost
 )
 
-// requestTimeout bounds one call: a brief is a short answer, the probe a single read.
-const requestTimeout = 90 * time.Second
-
 // maxRetryWait is the longest Retry-After waited for inside a request; a longer one is reported
 // with its time so the reader can come back.
 const maxRetryWait = 10 * time.Second
@@ -64,7 +61,7 @@ func New(cfg Config) *Model {
 		option.WithAPIKey(cfg.APIKey),
 		option.WithBaseURL(strings.TrimRight(base, "/") + "/"),
 		option.WithMaxRetries(0),
-		option.WithRequestTimeout(requestTimeout),
+		option.WithRequestTimeout(entity.BriefCallTimeout),
 		option.WithHTTPClient(briefmodel.Client(cfg.HTTPClient)),
 	}
 	return &Model{client: sdk.NewClient(opts...), model: cfg.Model, cfg: cfg}
@@ -74,7 +71,7 @@ func New(cfg Config) *Model {
 // answers, the key is accepted and the model is served. A GET, so it is retried (ADR-0006).
 func (m *Model) Probe(ctx context.Context) error {
 	_, err := resilience.Retry(ctx, m.cfg.Backoff, func(reqCtx context.Context) (struct{}, error) {
-		_, err := m.client.Models.Get(reqCtx, m.model, sdk.ModelGetParams{})
+		_, err := m.client.Models.Get(reqCtx, m.model, sdk.ModelGetParams{}, option.WithRequestTimeout(briefmodel.ProbeTimeout))
 		if err != nil {
 			return struct{}{}, m.classify(reqCtx, err, true)
 		}

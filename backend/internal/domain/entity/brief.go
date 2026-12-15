@@ -40,6 +40,10 @@ func (e *BriefRetryError) Error() string {
 
 func (e *BriefRetryError) Is(target error) bool { return target == ErrBriefProviderUnavailable }
 
+// BriefCallTimeout bounds one call that writes a brief. A local model that thinks first takes
+// minutes; it stays under the 300 s the panel's proxy waits for the whole request.
+const BriefCallTimeout = 4 * time.Minute
+
 // BriefProvider names an AI provider adapter.
 type BriefProvider string
 

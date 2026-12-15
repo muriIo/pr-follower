@@ -2,13 +2,21 @@
 // package of its own under it (ADR-0018).
 package briefmodel
 
-import "net/http"
+import (
+	"net/http"
+	"time"
 
-// Client is a copy of base (a plain client when nil) that never follows a redirect: a 307 would
+	"github.com/murilo/pr-follower/backend/internal/domain/entity"
+)
+
+// ProbeTimeout bounds one probe request: a small read, unlike a brief.
+const ProbeTimeout = 30 * time.Second
+
+// Client is a copy of base (a client bounded by entity.BriefCallTimeout when nil) that never follows a redirect: a 307 would
 // carry the prompt, and a key sent in a custom header, to a host the operator did not choose
 // (ADR-0018). The redirect itself comes back as the answer, which an adapter reports as a failure.
 func Client(base *http.Client) *http.Client {
-	var client http.Client
+	client := http.Client{Timeout: entity.BriefCallTimeout}
 	if base != nil {
 		client = *base
 	}

@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	// claimStale is when a generation's claim may be taken by another run.
-	claimStale = 2 * time.Minute
+	// claimStale is when a generation's claim may be taken by another run: past the longest provider
+	// call, plus a minute for the GitHub reads before it and for storing the answer.
+	claimStale = entity.BriefCallTimeout + time.Minute
 	// probeInterval is how often the provider is probed (one replica at a time).
 	probeInterval = 30 * time.Minute
 	// probeClaimStale frees a probe claim whose replica went away.
@@ -310,10 +311,18 @@ func (uc *UseCase) Get(ctx context.Context, user entity.User, fullName string, n
 	return view, err
 }
 
+// abandoned: a generation whose replica went away before ending it.
+func (uc *UseCase) abandoned(b entity.Brief) bool {
+	return b.Status == entity.BriefGenerating && b.ClaimedAt.Before(uc.d.Now().UTC().Add(-claimStale))
+}
+
 func (uc *UseCase) briefView(ctx context.Context, t target, b entity.Brief) (*BriefView, error) {
 	v := &BriefView{
 		Status: b.Status, Body: b.Body, HeadSHA: b.HeadSHA, Provider: b.Provider, Model: b.Model, InputBytes: b.InputBytes,
 		Trimmed: b.Trimmed, CreatedBy: b.CreatedBy, CreatedAt: b.CreatedAt, ErrorCode: b.ErrorCode,
+	}
+	if uc.abandoned(b) {
+		v.Status, v.ErrorCode = entity.BriefFailed, "brief_provider_unavailable"
 	}
 	if b.Status != entity.BriefReady {
 		return v, nil
@@ -373,7 +382,7 @@ func (uc *UseCase) Generate(ctx context.Context, user entity.User, fullName stri
 		return View{}, err
 	}
 	if existing, err := uc.d.Store.GetBrief(ctx, t.key); err == nil {
-		if existing.Status == entity.BriefGenerating || (existing.Status == entity.BriefReady && !replace) {
+		if (existing.Status == entity.BriefGenerating && !uc.abandoned(existing)) || (existing.Status == entity.BriefReady && !replace) {
 			return uc.viewOf(ctx, t, existing)
 		}
 	} else if !errors.Is(err, entity.ErrNotFound) {

@@ -595,6 +595,38 @@ func TestBrief_CancelReleasesTheClaimAndIsNotCounted(t *testing.T) {
 	}
 }
 
+// A slow provider call may still be running: taking its claim would pay for the brief twice. Past
+// the longest call the replica is gone, and its claim is free.
+func TestBrief_AClaimOutlivesTheLongestProviderCall(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		age    time.Duration
+		calls  int
+		status entity.BriefStatus
+	}{{entity.BriefCallTimeout + 30*time.Second, 0, entity.BriefGenerating}, {entity.BriefCallTimeout + 2*time.Minute, 1, entity.BriefFailed}} {
+		f := newFixture(t)
+		// Learn the brief's key from a first brief, then leave it as a replica that went away would.
+		if _, err := f.uc.Generate(context.Background(), ana, "acme/web", 5, "pt-BR", false); err != nil {
+			t.Fatal(err)
+		}
+		before := f.model.calls()
+		for k, b := range f.store.briefs {
+			b.Status, b.RunID, b.ClaimedAt = entity.BriefGenerating, "another-replica", t0.Add(-c.age)
+			f.store.briefs[k] = b
+		}
+		// An abandoned generation reads as a failure, so the drawer offers "Tentar de novo".
+		if view, err := f.uc.Get(context.Background(), ana, "acme/web", 5, "pt-BR"); err != nil || view.Brief == nil || view.Brief.Status != c.status {
+			t.Errorf("claim aged %v reads as %+v, %v; want %s", c.age, view.Brief, err, c.status)
+		}
+		if _, err := f.uc.Generate(context.Background(), ana, "acme/web", 5, "pt-BR", false); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.model.calls() - before; got != c.calls {
+			t.Errorf("claim aged %v: %d provider calls, want %d", c.age, got, c.calls)
+		}
+	}
+}
+
 func TestBrief_RepositorySwitchIsIdempotentAndBlocksGeneration(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

@@ -26,9 +26,6 @@ const DefaultHost = "generativelanguage.googleapis.com"
 
 const apiVersion = "/v1beta"
 
-// requestTimeout bounds one call: a brief is a short answer, the probe a single read.
-const requestTimeout = 90 * time.Second
-
 // maxRetryWait is the longest wait the provider may ask for inside a request; a longer one is
 // reported with its time so the reader can come back.
 const maxRetryWait = 10 * time.Second
@@ -66,17 +63,13 @@ func New(cfg Config) *Model {
 	if base == "" {
 		base = "https://" + DefaultHost
 	}
-	client := cfg.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: requestTimeout}
-	}
 	base = strings.TrimSuffix(strings.TrimRight(base, "/"), apiVersion)
 	host := "the provider"
 	if u, err := url.Parse(base); err == nil && u.Host != "" {
 		host = u.Host
 	}
 	return &Model{
-		cfg: cfg, host: host, http: briefmodel.Client(client),
+		cfg: cfg, host: host, http: briefmodel.Client(cfg.HTTPClient),
 		modelURL: base + apiVersion + "/models/" + url.PathEscape(strings.TrimPrefix(cfg.Model, "models/")),
 	}
 }
@@ -204,7 +197,13 @@ func (m *Model) call(ctx context.Context, method, target string, payload []byte)
 	if payload != nil {
 		reqBody = bytes.NewReader(payload)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, reqBody)
+	reqCtx := ctx
+	if idempotent {
+		var cancel context.CancelFunc
+		reqCtx, cancel = context.WithTimeout(ctx, briefmodel.ProbeTimeout)
+		defer cancel()
+	}
+	req, err := http.NewRequestWithContext(reqCtx, method, target, reqBody)
 	if err != nil {
 		return nil, resilience.Permanent(fmt.Errorf("%w: build the request to %s", entity.ErrBriefProviderUnavailable, m.host))
 	}

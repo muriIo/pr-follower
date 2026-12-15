@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/murilo/pr-follower/backend/internal/adapter/briefmodel"
+	"github.com/murilo/pr-follower/backend/internal/domain/entity"
 )
 
 func TestClient_AnswersWithTheRedirectInsteadOfFollowingIt(t *testing.T) {
@@ -27,6 +28,14 @@ func TestClient_AnswersWithTheRedirectInsteadOfFollowingIt(t *testing.T) {
 		if resp.StatusCode != http.StatusTemporaryRedirect {
 			t.Fatalf("status = %d", resp.StatusCode)
 		}
+	}
+}
+
+// A local model that thinks first takes minutes; the limit still fits the proxy's 300 s.
+func TestClient_WaitsAsLongAsABriefMayTake(t *testing.T) {
+	t.Parallel()
+	if got := briefmodel.Client(nil).Timeout; got != entity.BriefCallTimeout || got < 3*time.Minute || got >= 5*time.Minute {
+		t.Fatalf("timeout = %v", got)
 	}
 }
 

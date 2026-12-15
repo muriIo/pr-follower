@@ -222,3 +222,34 @@ func TestBrief_MapsFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestModel_BriefMayTakeMinutesAProbeMayNot(t *testing.T) {
+	t.Parallel()
+	var left []time.Duration
+	client := &http.Client{Transport: spy(func(r *http.Request) (*http.Response, error) {
+		at, _ := r.Context().Deadline()
+		left = append(left, time.Until(at))
+		body := modelBody
+		if r.Method == http.MethodPost {
+			body = messageBody
+		}
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Content-Type", "application/json")
+		_, _ = rec.WriteString(body)
+		return rec.Result(), nil
+	})}
+	m := anthropic.New(anthropic.Config{APIKey: "k", Model: "claude-sonnet-5-5", HTTPClient: client, Backoff: fastBackoff()})
+	if err := m.Probe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 2 || left[0] > 30*time.Second || left[0] <= 0 || left[1] < 3*time.Minute || left[1] > entity.BriefCallTimeout {
+		t.Fatalf("time left for the probe and the brief: %v", left)
+	}
+}
+
+type spy func(*http.Request) (*http.Response, error)
+
+func (f spy) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

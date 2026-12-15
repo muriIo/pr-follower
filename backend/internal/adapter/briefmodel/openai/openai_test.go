@@ -253,3 +253,23 @@ func TestBrief_CancelStopsTheCall(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// A brief may take minutes; a probe is one small read and must not hold its claim that long.
+func TestProbe_HasAShortLimitOfItsOwn(t *testing.T) {
+	t.Parallel()
+	client := &http.Client{Transport: deadlineSpy(func(r *http.Request) (*http.Response, error) {
+		if at, ok := r.Context().Deadline(); !ok || time.Until(at) > 30*time.Second {
+			t.Errorf("deadline = %v, %v", at, ok)
+		}
+		rec := httptest.NewRecorder()
+		reply(rec, 200, modelsBody)
+		return rec.Result(), nil
+	})}
+	if err := openai.New(openai.Config{APIKey: "k", Model: "team-model", BaseURL: "http://h/v1", HTTPClient: client}).Probe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type deadlineSpy func(*http.Request) (*http.Response, error)
+
+func (f deadlineSpy) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

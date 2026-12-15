@@ -256,3 +256,19 @@ func TestNew_DefaultsToGooglesHost(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A brief may take minutes; a probe is one small read and must not hold its claim that long.
+func TestProbe_HasAShortLimitOfItsOwn(t *testing.T) {
+	t.Parallel()
+	client := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if at, ok := r.Context().Deadline(); !ok || time.Until(at) > 30*time.Second {
+			t.Errorf("deadline = %v, %v", at, ok)
+		}
+		rec := httptest.NewRecorder()
+		reply(rec, 200, modelBody)
+		return rec.Result(), nil
+	})}
+	if err := gemini.New(gemini.Config{APIKey: "k", Model: "m", HTTPClient: client}).Probe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
