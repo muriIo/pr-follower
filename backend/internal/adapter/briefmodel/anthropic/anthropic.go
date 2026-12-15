@@ -153,7 +153,10 @@ func (m *Model) classify(ctx context.Context, err error, idempotent bool) error 
 		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefModelNotFound, detail))
 	case http.StatusTooManyRequests, 529, http.StatusServiceUnavailable:
 		wait, told := retryAfter(apiErr.Response)
-		retry := &entity.BriefRetryError{RetryAt: time.Now().Add(wait), Detail: detail}
+		retry := &entity.BriefRetryError{Detail: detail}
+		if told {
+			retry.RetryAt = time.Now().Add(wait)
+		}
 		if told && wait <= maxRetryWait {
 			return resilience.RetryAfter(retry, wait)
 		}
@@ -185,14 +188,14 @@ func noCredits(err *sdk.Error) bool {
 		(strings.Contains(msg, "credit balance is too low") || strings.Contains(msg, "api usage limits"))
 }
 
-// retryAfter reads Retry-After in seconds; without one it suggests a minute.
+// retryAfter reads Retry-After in seconds (false without one).
 func retryAfter(resp *http.Response) (time.Duration, bool) {
 	if resp != nil {
 		if secs, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("retry-after"))); err == nil && secs >= 0 {
 			return time.Duration(secs) * time.Second, true
 		}
 	}
-	return time.Minute, false
+	return 0, false
 }
 
 func (m *Model) host() string {

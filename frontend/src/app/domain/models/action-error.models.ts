@@ -22,6 +22,7 @@ export type ActionErrorCode =
   | 'brief_key_refused'
   | 'brief_model_not_found'
   | 'brief_provider_unavailable'
+  | 'brief_provider_busy'
   | 'brief_prompt_cut'
   | 'brief_no_credits'
   | 'brief_daily_limit'
@@ -51,6 +52,7 @@ const KNOWN_CODES: readonly string[] = [
   'brief_key_refused',
   'brief_model_not_found',
   'brief_provider_unavailable',
+  'brief_provider_busy',
   'brief_prompt_cut',
   'brief_no_credits',
   'brief_daily_limit',

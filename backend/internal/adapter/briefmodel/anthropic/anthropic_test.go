@@ -293,3 +293,18 @@ func TestBrief_AnErrorNeverRepeatsTheKey(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestBrief_OverloadedWithoutATimeInventsNone(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`))
+	}))
+	defer server.Close()
+	_, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	var retry *entity.BriefRetryError
+	if !errors.As(err, &retry) || !retry.RetryAt.IsZero() {
+		t.Fatalf("busy, with no time the provider did not give: %v", err)
+	}
+}
