@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { BriefStore } from '../../../../application/stores/brief.store';
 import { LocaleStore } from '../../../../application/stores/locale.store';
+import { briefProviderKey } from '../../../../domain/models/brief.models';
 import { ActionError } from '../../../../domain/models/action-error.models';
 import { TranslatePipe } from '../../../../infrastructure/i18n/json-translation.gateway';
 import { NoticeBarComponent } from '../../../common/notice-bar/notice-bar.component';
@@ -25,7 +26,10 @@ export class BriefSwitchComponent implements OnInit {
 
   protected readonly setting = computed(() => this.store.settings()[this.repoId()]);
   protected readonly busy = computed(() => this.store.settingBusy()[this.repoId()] === true);
-  protected readonly provider = computed(() => this.store.provider()?.provider ?? '');
+  protected readonly provider = computed(() => {
+    const status = this.store.provider();
+    return status ? { key: briefProviderKey(status.provider, status.host), host: status.host } : null;
+  });
   protected readonly error = signal('');
 
   ngOnInit(): void {

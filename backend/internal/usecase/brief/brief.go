@@ -106,6 +106,7 @@ type BriefView struct {
 	Stale      bool               `json:"stale"`
 	Provider   string             `json:"provider"`
 	Model      string             `json:"model"`
+	Host       string             `json:"host"`
 	InputBytes int                `json:"input_bytes"`
 	Trimmed    bool               `json:"trimmed"`
 	CreatedBy  string             `json:"created_by"`
@@ -318,7 +319,7 @@ func (uc *UseCase) abandoned(b entity.Brief) bool {
 
 func (uc *UseCase) briefView(ctx context.Context, t target, b entity.Brief) (*BriefView, error) {
 	v := &BriefView{
-		Status: b.Status, Body: b.Body, HeadSHA: b.HeadSHA, Provider: b.Provider, Model: b.Model, InputBytes: b.InputBytes,
+		Status: b.Status, Body: b.Body, HeadSHA: b.HeadSHA, Provider: b.Provider, Model: b.Model, Host: b.Host, InputBytes: b.InputBytes,
 		Trimmed: b.Trimmed, CreatedBy: b.CreatedBy, CreatedAt: b.CreatedAt, ErrorCode: b.ErrorCode,
 	}
 	if uc.abandoned(b) {
@@ -478,7 +479,7 @@ func (uc *UseCase) generate(ctx context.Context, user entity.User, t target, run
 	// The outcome is stored even if the request goes away now.
 	store := context.WithoutCancel(ctx)
 	b := entity.Brief{
-		BriefKey: t.key, RunID: runID, Provider: uc.d.Settings.Provider, Model: uc.d.Settings.Model,
+		BriefKey: t.key, RunID: runID, Provider: uc.d.Settings.Provider, Model: uc.d.Settings.Model, Host: uc.d.Settings.Host,
 		InputBytes: prompt.InputBytes, Trimmed: prompt.Trimmed, CreatedAt: uc.d.Now().UTC(), CreatedBy: user.Login,
 	}
 	if err != nil {

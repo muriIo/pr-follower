@@ -445,7 +445,7 @@ func TestBrief_GeneratesFromOwnedFilesConversationAndBaseRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	if view.Brief == nil || view.Brief.Status != entity.BriefReady || view.Brief.Body.Summary[0] != "Adds retries." ||
-		view.Brief.Provider != "anthropic" || view.Brief.Model != "claude-sonnet-5-5" || view.Brief.HeadSHA != "head1" || view.Brief.Stale {
+		view.Brief.Provider != "anthropic" || view.Brief.Model != "claude-sonnet-5-5" || view.Brief.Host != "api.anthropic.com" || view.Brief.HeadSHA != "head1" || view.Brief.Stale {
 		t.Fatalf("view: %+v", view.Brief)
 	}
 	p := f.model.prompts[0]

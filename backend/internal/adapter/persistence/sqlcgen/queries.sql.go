@@ -467,10 +467,10 @@ const finishBrief = `-- name: FinishBrief :execrows
 UPDATE pr_briefs
 SET status = $1, body = $2, provider = $3, model = $4,
     input_bytes = $5, trimmed = $6, error_code = $7,
-    created_at = $8, claimed_at = NULL
-WHERE pull_request_id = $9 AND head_sha = $10
-  AND owned_files_hash = $11 AND locale = $12
-  AND status = 'generating' AND run_id = $13
+    created_at = $8, claimed_at = NULL, provider_host = $9
+WHERE pull_request_id = $10 AND head_sha = $11
+  AND owned_files_hash = $12 AND locale = $13
+  AND status = 'generating' AND run_id = $14
 `
 
 type FinishBriefParams struct {
@@ -482,6 +482,7 @@ type FinishBriefParams struct {
 	Trimmed        bool      `json:"trimmed"`
 	ErrorCode      string    `json:"error_code"`
 	CreatedAt      time.Time `json:"created_at"`
+	ProviderHost   string    `json:"provider_host"`
 	PullRequestID  int64     `json:"pull_request_id"`
 	HeadSha        string    `json:"head_sha"`
 	OwnedFilesHash string    `json:"owned_files_hash"`
@@ -500,6 +501,7 @@ func (q *Queries) FinishBrief(ctx context.Context, arg FinishBriefParams) (int64
 		arg.Trimmed,
 		arg.ErrorCode,
 		arg.CreatedAt,
+		arg.ProviderHost,
 		arg.PullRequestID,
 		arg.HeadSha,
 		arg.OwnedFilesHash,
@@ -630,7 +632,7 @@ func (q *Queries) GetAnalysisFailure(ctx context.Context, arg GetAnalysisFailure
 
 const getBrief = `-- name: GetBrief :one
 SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
-       trimmed, created_by, created_at, error_code, run_id, claimed_at
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
 FROM pr_briefs
 WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
 `
@@ -666,6 +668,7 @@ func (q *Queries) GetBrief(ctx context.Context, arg GetBriefParams) (PrBrief, er
 		&i.ErrorCode,
 		&i.RunID,
 		&i.ClaimedAt,
+		&i.ProviderHost,
 	)
 	return i, err
 }
@@ -1534,7 +1537,7 @@ func (q *Queries) InsertReadinessItem(ctx context.Context, arg InsertReadinessIt
 
 const latestBrief = `-- name: LatestBrief :one
 SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
-       trimmed, created_by, created_at, error_code, run_id, claimed_at
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
 FROM pr_briefs
 WHERE pull_request_id = $1 AND owned_files_hash = $2 AND locale = $3
 ORDER BY created_at DESC
@@ -1566,6 +1569,7 @@ func (q *Queries) LatestBrief(ctx context.Context, arg LatestBriefParams) (PrBri
 		&i.ErrorCode,
 		&i.RunID,
 		&i.ClaimedAt,
+		&i.ProviderHost,
 	)
 	return i, err
 }
@@ -2384,7 +2388,7 @@ func (q *Queries) SetReadinessItemEvidence(ctx context.Context, arg SetReadiness
 
 const takeBriefClaim = `-- name: TakeBriefClaim :execrows
 UPDATE pr_briefs
-SET status = 'generating', body = '', provider = '', model = '', input_bytes = 0, trimmed = FALSE,
+SET status = 'generating', body = '', provider = '', model = '', input_bytes = 0, trimmed = FALSE, provider_host = '',
     created_by = $1, created_at = $2, error_code = '',
     run_id = $3, claimed_at = $2
 WHERE pull_request_id = $4 AND head_sha = $5

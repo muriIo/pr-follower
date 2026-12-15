@@ -34,7 +34,7 @@ describe('BriefSwitchComponent', () => {
     expect(store.loadSetting).toHaveBeenCalledWith(3);
     expect(el.textContent).toContain('Ajustes');
     expect(el.textContent).toContain('Resumos por IA');
-    expect(el.textContent).toContain('anthropic');
+    expect(el.textContent).toContain('para Anthropic (h)');
     const box = el.querySelector<HTMLInputElement>('input[role="switch"]')!;
     expect(box.checked).toBe(true);
   });

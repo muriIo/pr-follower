@@ -37,6 +37,8 @@ export interface PrBrief {
   readonly stale: boolean;
   readonly provider: string;
   readonly model: string;
+  /** Where it was made; empty for a brief older than this field. */
+  readonly host: string;
   readonly inputBytes: number;
   /** Some patches were cut to fit the size limit. */
   readonly trimmed: boolean;
@@ -62,4 +64,17 @@ export interface BriefRepositorySetting {
   readonly available: boolean;
   readonly enabled: boolean;
   readonly disabledBy: string;
+}
+
+const NAMED_PROVIDERS: readonly string[] = ['anthropic', 'opencode', 'gemini'];
+
+/**
+ * The i18n key of a provider's name. `openai` is any server that speaks OpenAI's API, so only its own
+ * host is called OpenAI: a reader must not think the code went there when it did not.
+ */
+export function briefProviderKey(provider: string, host: string): string {
+  if (provider === 'openai') {
+    return host === 'api.openai.com' ? 'brief.provider.openai' : 'brief.provider.openai_compatible';
+  }
+  return NAMED_PROVIDERS.includes(provider) ? `brief.provider.${provider}` : 'brief.provider.other';
 }

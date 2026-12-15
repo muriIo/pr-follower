@@ -45,7 +45,7 @@
           }
         } @else if (canGenerate() && !errorReason()) {
           @if (provider(); as p) {
-            <p class="pf-brief-sends">{{ 'brief.sends' | t: { provider: p.provider, model: p.model, host: p.host } }}</p>
+            <p class="pf-brief-sends">{{ 'brief.sends' | t: { provider: (providerKey(p.provider, p.host) | t), model: p.model, host: p.host } }}</p>
           }
           <div class="pf-brief-actions">
             <button type="button" class="pf-btn pf-btn-primary pf-btn-sm" (click)="store.generate(false)">{{ 'brief.generate' | t }}</button>

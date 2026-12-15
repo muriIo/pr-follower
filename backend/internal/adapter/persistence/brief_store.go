@@ -61,7 +61,7 @@ func briefFromRow(row sqlcgen.PrBrief, err error) (entity.Brief, error) {
 		BriefKey: entity.BriefKey{
 			PullRequestID: uint64(row.PullRequestID), HeadSHA: row.HeadSha, OwnedFilesHash: row.OwnedFilesHash, Locale: row.Locale,
 		},
-		Status: entity.BriefStatus(row.Status), Provider: row.Provider, Model: row.Model, InputBytes: int(row.InputBytes),
+		Status: entity.BriefStatus(row.Status), Provider: row.Provider, Model: row.Model, Host: row.ProviderHost, InputBytes: int(row.InputBytes),
 		Trimmed: row.Trimmed, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt.UTC(), ErrorCode: row.ErrorCode,
 		RunID: row.RunID, ClaimedAt: timeOrZero(row.ClaimedAt),
 	}
@@ -108,7 +108,7 @@ func (s *BriefStore) FinishBrief(ctx context.Context, b entity.Brief) (bool, err
 		createdAt = time.Now()
 	}
 	n, err := s.q.FinishBrief(ctx, sqlcgen.FinishBriefParams{
-		Status: string(b.Status), Body: string(body), Provider: b.Provider, Model: b.Model, InputBytes: int64(b.InputBytes),
+		Status: string(b.Status), Body: string(body), Provider: b.Provider, Model: b.Model, ProviderHost: b.Host, InputBytes: int64(b.InputBytes),
 		Trimmed: b.Trimmed, ErrorCode: b.ErrorCode, CreatedAt: dbTime(createdAt),
 		PullRequestID: int64(b.PullRequestID), HeadSha: b.HeadSHA, OwnedFilesHash: b.OwnedFilesHash, Locale: b.Locale, RunID: b.RunID,
 	})

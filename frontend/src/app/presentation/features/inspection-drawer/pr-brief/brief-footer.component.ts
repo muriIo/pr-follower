@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { formatClock } from '../../../../application/stores/workspace.store';
-import { PrBrief } from '../../../../domain/models/brief.models';
+import { PrBrief, briefProviderKey } from '../../../../domain/models/brief.models';
 import { TranslatePipe } from '../../../../infrastructure/i18n/json-translation.gateway';
 
 /** Where "Pedir outro provedor" goes: this project's issue form for provider requests. */
@@ -22,5 +22,8 @@ export class BriefFooterComponent {
 
   protected readonly providerRequestUrl = PROVIDER_REQUEST_URL;
   protected readonly sha = computed(() => this.brief().headSha.slice(0, 7));
+  protected readonly providerKey = computed(() => briefProviderKey(this.brief().provider, this.brief().host));
+  /** The model and, when known, the host it ran on. */
+  protected readonly model = computed(() => [this.brief().model, this.brief().host].filter((part) => part !== '').join(', '));
   protected readonly time = computed(() => (this.brief().createdAt ? formatClock(this.brief().createdAt) : ''));
 }

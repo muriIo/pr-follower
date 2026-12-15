@@ -14,7 +14,7 @@ From **v0.3.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 
 ## Behaviour changes
 
-- **AI briefs schema (no action needed).** Migration `00018` creates `pr_briefs`, `brief_usage`, `brief_provider_status` and `repository_brief_optouts`; it runs on its own when the server starts. With `BRIEF_PROVIDER` unset they stay empty, the drawer has no "Resumo" section and the readiness face has no "Ajustes" group.
+- **AI briefs schema (no action needed).** Migration `00018` creates `pr_briefs`, `brief_usage`, `brief_provider_status` and `repository_brief_optouts`, and `00019` adds the host to `pr_briefs`; they run on their own when the server starts. With `BRIEF_PROVIDER` unset they stay empty, the drawer has no "Resumo" section and the readiness face has no "Ajustes" group.
 
 - **New flag `-check-config`.** `server -check-config` prints every AI brief setting problem with its fix, probes the provider and exits non-zero on any error. The server itself never refuses to start over a brief setting.
 

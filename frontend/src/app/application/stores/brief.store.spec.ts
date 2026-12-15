@@ -19,6 +19,7 @@ function brief(status: PrBrief['status'] = 'ready', summary = 'Cart totals chang
     stale: false,
     provider: 'anthropic',
     model: 'claude-sonnet-5-5',
+    host: 'api.anthropic.com',
     inputBytes: 10,
     trimmed: false,
     createdBy: 'octocat',

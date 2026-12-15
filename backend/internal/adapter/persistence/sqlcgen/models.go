@@ -133,6 +133,7 @@ type PrBrief struct {
 	ErrorCode      string       `json:"error_code"`
 	RunID          string       `json:"run_id"`
 	ClaimedAt      sql.NullTime `json:"claimed_at"`
+	ProviderHost   string       `json:"provider_host"`
 }
 
 type PrChangedFile struct {

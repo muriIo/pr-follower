@@ -588,13 +588,13 @@ WHERE repository_id = sqlc.arg(repository_id) AND status = 'checking' AND claime
 
 -- name: GetBrief :one
 SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
-       trimmed, created_by, created_at, error_code, run_id, claimed_at
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
 FROM pr_briefs
 WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4;
 
 -- name: LatestBrief :one
 SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
-       trimmed, created_by, created_at, error_code, run_id, claimed_at
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
 FROM pr_briefs
 WHERE pull_request_id = $1 AND owned_files_hash = $2 AND locale = $3
 ORDER BY created_at DESC
@@ -610,7 +610,7 @@ ON CONFLICT (pull_request_id, head_sha, owned_files_hash, locale) DO NOTHING;
 -- Compare-and-set: takes a failed row, a stale claim, or a row in also_status ('ready' to replace a
 -- brief, 'failed' otherwise). A live claim, or a ready brief not replaced, is left alone (zero rows).
 UPDATE pr_briefs
-SET status = 'generating', body = '', provider = '', model = '', input_bytes = 0, trimmed = FALSE,
+SET status = 'generating', body = '', provider = '', model = '', input_bytes = 0, trimmed = FALSE, provider_host = '',
     created_by = sqlc.arg(created_by), created_at = sqlc.arg(claimed_at), error_code = '',
     run_id = sqlc.arg(run_id), claimed_at = sqlc.arg(claimed_at)
 WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_sha)
@@ -624,7 +624,7 @@ WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_s
 UPDATE pr_briefs
 SET status = sqlc.arg(status), body = sqlc.arg(body), provider = sqlc.arg(provider), model = sqlc.arg(model),
     input_bytes = sqlc.arg(input_bytes), trimmed = sqlc.arg(trimmed), error_code = sqlc.arg(error_code),
-    created_at = sqlc.arg(created_at), claimed_at = NULL
+    created_at = sqlc.arg(created_at), claimed_at = NULL, provider_host = sqlc.arg(provider_host)
 WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_sha)
   AND owned_files_hash = sqlc.arg(owned_files_hash) AND locale = sqlc.arg(locale)
   AND status = 'generating' AND run_id = sqlc.arg(run_id);

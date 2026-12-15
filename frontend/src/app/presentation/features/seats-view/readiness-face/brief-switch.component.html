@@ -16,7 +16,9 @@
         />
         <span class="pf-brief-switch-text">
           <span class="pf-ready-title">{{ 'brief.switch.title' | t }}</span>
-          <span class="pf-ready-note">{{ 'brief.switch.why' | t: { provider: provider() } }}</span>
+          @if (provider(); as p) {
+            <span class="pf-ready-note">{{ 'brief.switch.why' | t: { provider: (p.key | t), host: p.host } }}</span>
+          }
           @if (!s.enabled && s.disabledBy) {
             <span class="pf-ready-note" data-disabled-by>{{ 'brief.switch.offBy' | t: { login: s.disabledBy } }}</span>
           }

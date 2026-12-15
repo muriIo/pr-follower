@@ -16,6 +16,7 @@ function brief(over: Partial<PrBrief> = {}): PrBrief {
     stale: false,
     provider: 'anthropic',
     model: 'claude-sonnet-5-5',
+    host: 'api.anthropic.com',
     inputBytes: 10,
     trimmed: false,
     createdBy: 'octocat',
@@ -49,7 +50,7 @@ describe('PrBriefComponent', () => {
   it('says what is sent and where before the first brief, and generates on click', () => {
     const { el, store, button } = render({ prId: 1, status: 'ready', view: view(null), failure: null });
     expect(el.textContent).toContain('Resumo');
-    expect(el.textContent).toContain('para anthropic (claude-sonnet-5-5, api.anthropic.com)');
+    expect(el.textContent).toContain('para Anthropic (claude-sonnet-5-5, api.anthropic.com)');
     button('Gerar resumo')!.click();
     expect(store.generate).toHaveBeenCalledWith(false);
   });

@@ -159,6 +159,7 @@ type Brief struct {
 	Body       BriefBody
 	Provider   string
 	Model      string
+	Host       string // where it was made; "" before it was recorded
 	InputBytes int
 	Trimmed    bool
 	CreatedBy  string // login

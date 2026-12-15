@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { BriefStore } from '../../../../application/stores/brief.store';
 import { LocaleStore } from '../../../../application/stores/locale.store';
+import { briefProviderKey } from '../../../../domain/models/brief.models';
 import { TranslatePipe } from '../../../../infrastructure/i18n/json-translation.gateway';
 import { BriefFooterComponent, PROVIDER_REQUEST_URL } from './brief-footer.component';
 import { BriefGroupsComponent } from './brief-groups.component';
@@ -39,6 +40,7 @@ export class PrBriefComponent {
 
   protected readonly state = this.store.state;
   protected readonly provider = this.store.provider;
+  protected readonly providerKey = briefProviderKey;
   protected readonly skeleton = [0, 1, 2];
   protected readonly providerRequestUrl = PROVIDER_REQUEST_URL;
 

@@ -62,12 +62,12 @@ func TestBriefStore_OneClaimPerKeyUntilItGoesStaleOrIsReplaced(t *testing.T) {
 				t.Fatalf("a run that lost its claim cannot finish it: %v %v", done, err)
 			}
 			done, err := store.FinishBrief(ctx, entity.Brief{BriefKey: key, RunID: "r3", Status: entity.BriefReady, Body: body,
-				Provider: "anthropic", Model: "m", InputBytes: 42, Trimmed: true, CreatedAt: t0.Add(4 * time.Minute)})
+				Provider: "anthropic", Model: "m", Host: "gw.acme.internal", InputBytes: 42, Trimmed: true, CreatedAt: t0.Add(4 * time.Minute)})
 			if err != nil || !done {
 				t.Fatalf("the holder finishes: %v %v", done, err)
 			}
 			got, _ = store.GetBrief(ctx, key)
-			if got.Status != entity.BriefReady || got.Body.Summary[0] != "ok" || got.Provider != "anthropic" || got.InputBytes != 42 || !got.Trimmed || got.CreatedBy != "ana" {
+			if got.Status != entity.BriefReady || got.Body.Summary[0] != "ok" || got.Provider != "anthropic" || got.Host != "gw.acme.internal" || got.InputBytes != 42 || !got.Trimmed || got.CreatedBy != "ana" {
 				t.Fatalf("stored brief: %+v", got)
 			}
 			if claim("r4", t0.Add(10*time.Minute), false) {

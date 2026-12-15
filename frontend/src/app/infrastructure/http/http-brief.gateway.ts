@@ -42,6 +42,7 @@ interface ApiBriefDto {
   readonly stale: boolean;
   readonly provider: string;
   readonly model: string;
+  readonly host?: string;
   readonly input_bytes: number;
   readonly trimmed: boolean;
   readonly created_by: string;
@@ -91,6 +92,7 @@ function mapBrief(dto: ApiBriefDto): PrBrief {
     stale: dto.stale === true,
     provider: dto.provider ?? '',
     model: dto.model ?? '',
+    host: dto.host ?? '',
     inputBytes: dto.input_bytes ?? 0,
     trimmed: dto.trimmed === true,
     createdBy: dto.created_by ?? '',
