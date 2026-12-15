@@ -94,6 +94,11 @@ describe('PrBriefComponent', () => {
     expect(store.retry).toHaveBeenCalled();
   });
 
+  it('says a brief of a cut prompt was discarded and what to change', () => {
+    const { el } = render({ prId: 1, status: 'error', view: view(null), failure: { code: 'brief_prompt_cut', detail: '', time: '' } });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('BRIEF_MAX_INPUT_BYTES');
+  });
+
   it('says why briefs are unavailable when the provider is not ready', () => {
     const { el, button } = render({ prId: 1, status: 'ready', view: view(null), failure: null }, { ...READY, state: 'key_refused', problems: ['key_refused'] });
     expect(el.textContent).toContain('Resumo indisponível');

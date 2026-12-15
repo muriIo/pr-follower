@@ -37,11 +37,12 @@ type Config struct {
 	APIKey  string
 	Model   string
 	BaseURL string
-	// ReasoningTokens is added to the answer's limit, for models that think before they answer
-	// (0: the limit as the prompt sets it, which a server with a small context window needs).
-	ReasoningTokens int
-	HTTPClient      *http.Client
-	Backoff         resilience.BackoffConfig
+	// Hosted says BaseURL is the provider's own service, as it is for OpenAI's host: its models get
+	// room to think, and it refuses a prompt that is too long. Any other server may have a small
+	// window, which a larger answer limit would not fit, and may cut the prompt without saying so.
+	Hosted     bool
+	HTTPClient *http.Client
+	Backoff    resilience.BackoffConfig
 }
 
 // Model is the port.BriefModel for an OpenAI-compatible API.
@@ -55,7 +56,9 @@ var _ port.BriefModel = (*Model)(nil)
 
 // New builds the adapter.
 func New(cfg Config) *Model {
-	return &Model{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), http: briefmodel.Client(cfg.HTTPClient)}
+	m := &Model{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), http: briefmodel.Client(cfg.HTTPClient)}
+	m.cfg.Hosted = cfg.Hosted || m.host() == DefaultHost
+	return m
 }
 
 // Probe lists the served models (GET /models) and looks for the configured one: it spends no tokens
@@ -109,6 +112,9 @@ type chatResponse struct {
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
+	Usage struct {
+		PromptTokens int64 `json:"prompt_tokens"`
+	} `json:"usage"`
 }
 
 // Brief sends the prompt (POST /chat/completions). A POST that costs money, so it is repeated only
@@ -117,13 +123,17 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 	if err := ctx.Err(); err != nil {
 		return entity.BriefText{}, context.Cause(ctx)
 	}
+	limit := prompt.MaxOutputTokens
+	if m.cfg.Hosted {
+		limit += briefmodel.ThinkingTokens
+	}
 	payload, err := json.Marshal(chatRequest{
 		Model: m.cfg.Model,
 		Messages: []chatMessage{
 			{Role: "system", Content: prompt.System},
 			{Role: "user", Content: prompt.User},
 		},
-		MaxCompletionTokens: prompt.MaxOutputTokens + m.cfg.ReasoningTokens,
+		MaxCompletionTokens: limit,
 	})
 	if err != nil {
 		return entity.BriefText{}, fmt.Errorf("%w: encode the request: %w", entity.ErrBriefProviderUnavailable, err)
@@ -137,6 +147,11 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 	var resp chatResponse
 	if err := json.Unmarshal(body, &resp); err != nil || len(resp.Choices) == 0 {
 		return entity.BriefText{}, fmt.Errorf("%w: %s did not answer with a completion", entity.ErrBriefProviderUnavailable, m.host())
+	}
+	if !m.cfg.Hosted {
+		if err := briefmodel.CheckPromptRead(prompt, resp.Usage.PromptTokens); err != nil {
+			return entity.BriefText{}, err
+		}
 	}
 	choice := resp.Choices[0]
 	if (choice.Message.Refusal != nil && *choice.Message.Refusal != "") || choice.FinishReason == "content_filter" {

@@ -273,3 +273,38 @@ func TestProbe_HasAShortLimitOfItsOwn(t *testing.T) {
 type deadlineSpy func(*http.Request) (*http.Response, error)
 
 func (f deadlineSpy) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A self-hosted server may cut a prompt longer than its window without an error.
+func TestBrief_APromptCutByTheServerIsNotABrief(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":16384}}`))
+	}))
+	defer server.Close()
+	got, err := newModel(server, "m").Brief(context.Background(), entity.BriefPrompt{System: "s", User: strings.Repeat("x", 60_000), MaxOutputTokens: 10})
+	if !errors.Is(err, entity.ErrBriefPromptCut) {
+		t.Fatalf("Brief() = %+v, %v", got, err)
+	}
+}
+
+// OpenAI's own API never cuts a prompt, and its models think against the limit; another server may
+// have a small window, which a larger limit would not fit.
+func TestBrief_OpenAIItselfGetsRoomForThinking(t *testing.T) {
+	t.Parallel()
+	for base, want := range map[string]float64{"https://api.openai.com/v1": 16_000, "http://ollama:11434/v1": 4000} {
+		client := &http.Client{Transport: deadlineSpy(func(r *http.Request) (*http.Response, error) {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["max_completion_tokens"] != want {
+				t.Errorf("%s: limit = %v, want %v", base, body["max_completion_tokens"], want)
+			}
+			rec := httptest.NewRecorder()
+			reply(rec, 200, completionBody)
+			return rec.Result(), nil
+		})}
+		if _, err := openai.New(openai.Config{APIKey: "k", Model: "m", BaseURL: base, HTTPClient: client}).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 4000}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

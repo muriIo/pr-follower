@@ -630,6 +630,7 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   "actions.error.brief_key_refused": "O provedor de IA recusou a chave: peça para quem opera o painel conferir BRIEF_API_KEY.",
   "actions.error.brief_model_not_found": "O provedor de IA não conhece o modelo configurado: peça para quem opera o painel conferir BRIEF_MODEL.",
   "actions.error.brief_provider_unavailable": "O provedor de IA não respondeu agora. {time}",
+  "actions.error.brief_prompt_cut": "O modelo leu só parte deste PR, então o resumo foi descartado. Tentar de novo não resolve: peça para quem opera o painel aumentar a janela de contexto do modelo ou diminuir BRIEF_MAX_INPUT_BYTES.",
   "actions.error.brief_daily_limit": "Você chegou ao limite de resumos por dia. Os resumos já feitos continuam abertos.",
   "actions.error.brief_repository_disabled": "A equipe desligou os resumos por IA neste repositório.",
   "timeline.event.repository.briefs_disabled": "{actor} desligou os resumos por IA em {repo}",

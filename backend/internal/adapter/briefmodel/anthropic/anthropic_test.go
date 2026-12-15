@@ -119,7 +119,7 @@ func TestBrief_SendsThePromptAndReturnsTheText(t *testing.T) {
 			Tools []any `json:"tools"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		if body.Model != "claude-sonnet-5-5" || body.MaxTokens != 4000 || body.System[0].Text != "sys" ||
+		if body.Model != "claude-sonnet-5-5" || body.MaxTokens != 16_000 || body.System[0].Text != "sys" ||
 			body.Messages[0].Role != "user" || body.Messages[0].Content[0].Text != "usr" || len(body.Tools) != 0 {
 			t.Errorf("request body = %+v", body)
 		}
@@ -220,6 +220,20 @@ func TestBrief_MapsFailures(t *testing.T) {
 		if calls.Load() != 1 {
 			t.Errorf("%d: a failure the provider did not ask to retry is not repeated (calls = %d)", c.status, calls.Load())
 		}
+	}
+}
+
+// A self-hosted server may cut a prompt longer than its window without an error.
+func TestBrief_APromptCutByTheServerIsNotABrief(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"end_turn","content":[{"type":"text","text":"{}"}],"usage":{"input_tokens":384,"cache_read_input_tokens":15000,"cache_creation_input_tokens":1000,"output_tokens":1}}`))
+	}))
+	defer server.Close()
+	got, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "s", User: strings.Repeat("x", 60_000), MaxOutputTokens: 10})
+	if !errors.Is(err, entity.ErrBriefPromptCut) {
+		t.Fatalf("Brief() = %+v, %v", got, err)
 	}
 }
 

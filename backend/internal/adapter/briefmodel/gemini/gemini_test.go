@@ -272,3 +272,17 @@ func TestProbe_HasAShortLimitOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A self-hosted server may cut a prompt longer than its window without an error.
+func TestBrief_APromptCutByTheServerIsNotABrief(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{}"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":16384}}`))
+	}))
+	defer server.Close()
+	got, err := newModel(server, "m").Brief(context.Background(), entity.BriefPrompt{System: "s", User: strings.Repeat("x", 60_000), MaxOutputTokens: 10})
+	if !errors.Is(err, entity.ErrBriefPromptCut) {
+		t.Fatalf("Brief() = %+v, %v", got, err)
+	}
+}

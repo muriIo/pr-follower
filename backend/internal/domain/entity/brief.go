@@ -21,6 +21,9 @@ var (
 	// ErrBriefProviderUnavailable means the provider is down, unreachable, or rate limited past
 	// retries. A BriefRetryError says when to try again, when the provider said.
 	ErrBriefProviderUnavailable = errors.New("the ai provider is unavailable")
+	// ErrBriefPromptCut means the provider read only part of the prompt: its context window is
+	// smaller than BRIEF_MAX_INPUT_BYTES. Trying again does not help; the operator changes one of them.
+	ErrBriefPromptCut = errors.New("the ai provider read only part of the prompt")
 	// ErrBriefDailyLimit means the reader used every generation of the day (BRIEF_DAILY_LIMIT_PER_USER).
 	ErrBriefDailyLimit = errors.New("daily ai brief limit reached")
 	// ErrBriefRepositoryDisabled means the repository's team turned briefs off for it.
@@ -250,6 +253,8 @@ func BriefErrorCode(err error) string {
 		return "brief_model_not_found"
 	case errors.Is(err, ErrBriefProviderUnavailable):
 		return "brief_provider_unavailable"
+	case errors.Is(err, ErrBriefPromptCut):
+		return "brief_prompt_cut"
 	case errors.Is(err, ErrBriefDailyLimit):
 		return "brief_daily_limit"
 	case errors.Is(err, ErrBriefRepositoryDisabled):

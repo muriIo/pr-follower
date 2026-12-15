@@ -646,6 +646,8 @@ func statusAndCode(err error) (int, string) {
 		status, code = http.StatusBadGateway, "brief_model_not_found"
 	case errors.Is(err, entity.ErrBriefProviderUnavailable):
 		status, code = http.StatusBadGateway, "brief_provider_unavailable"
+	case errors.Is(err, entity.ErrBriefPromptCut):
+		status, code = http.StatusBadGateway, "brief_prompt_cut"
 	case errors.Is(err, entity.ErrBriefDailyLimit):
 		status, code = http.StatusTooManyRequests, "brief_daily_limit"
 	case errors.Is(err, entity.ErrBriefRepositoryDisabled):

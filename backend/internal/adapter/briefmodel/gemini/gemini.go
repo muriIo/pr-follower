@@ -33,10 +33,6 @@ const maxRetryWait = 10 * time.Second
 // maxBody caps what is read from the provider.
 const maxBody = 8 << 20
 
-// thinkingTokens is room on top of the answer's limit: Gemini models think before they answer, and
-// thinking counts against maxOutputTokens.
-const thinkingTokens = 12_000
-
 // Config is the operator's setting. APIKey is a secret: it is sent only to BaseURL, in a header, and
 // never logged. BaseURL is the root, with or without "/v1beta".
 type Config struct {
@@ -125,6 +121,9 @@ type generateResponse struct {
 	PromptFeedback struct {
 		BlockReason string `json:"blockReason"`
 	} `json:"promptFeedback"`
+	UsageMetadata struct {
+		PromptTokenCount int64 `json:"promptTokenCount"`
+	} `json:"usageMetadata"`
 }
 
 // Brief sends the prompt (generateContent). A POST that costs money, so it is repeated only when the
@@ -136,7 +135,7 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 	payload, err := json.Marshal(generateRequest{
 		SystemInstruction: content{Parts: []part{{Text: prompt.System}}},
 		Contents:          []content{{Role: "user", Parts: []part{{Text: prompt.User}}}},
-		GenerationConfig:  generationConfig{MaxOutputTokens: prompt.MaxOutputTokens + thinkingTokens},
+		GenerationConfig:  generationConfig{MaxOutputTokens: prompt.MaxOutputTokens + briefmodel.ThinkingTokens},
 	})
 	if err != nil {
 		return entity.BriefText{}, fmt.Errorf("%w: encode the request: %w", entity.ErrBriefProviderUnavailable, err)
@@ -150,6 +149,11 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 	var resp generateResponse
 	if err := json.Unmarshal(body, &resp); err != nil {
 		return entity.BriefText{}, fmt.Errorf("%w: %s did not answer with a completion", entity.ErrBriefProviderUnavailable, m.host)
+	}
+	if m.cfg.BaseURL != "" { // the operator's own server or gateway
+		if err := briefmodel.CheckPromptRead(prompt, resp.UsageMetadata.PromptTokenCount); err != nil {
+			return entity.BriefText{}, err
+		}
 	}
 	if reason := resp.PromptFeedback.BlockReason; reason != "" {
 		return entity.BriefText{}, fmt.Errorf("%w: the model declined to write this brief (%s)", entity.ErrBriefProviderUnavailable, reason)

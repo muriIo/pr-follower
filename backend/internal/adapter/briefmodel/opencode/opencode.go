@@ -24,10 +24,6 @@ const (
 	credentialPath = "/console/api/v2/me"
 )
 
-// reasoningTokens is room on top of the answer's limit: most models here think before they answer,
-// and thinking counts against the same limit.
-const reasoningTokens = 12_000
-
 // Config is the operator's setting. APIKey is a secret: it is sent only to Origin and never logged.
 type Config struct {
 	APIKey string
@@ -55,7 +51,7 @@ func New(cfg Config) *Model {
 	return &Model{
 		Model: openai.New(openai.Config{
 			APIKey: cfg.APIKey, Model: cfg.Model, BaseURL: origin + inferencePath,
-			ReasoningTokens: reasoningTokens, HTTPClient: cfg.HTTPClient, Backoff: cfg.Backoff,
+			Hosted: true, HTTPClient: cfg.HTTPClient, Backoff: cfg.Backoff,
 		}),
 		origin: origin, name: cfg.Model,
 	}

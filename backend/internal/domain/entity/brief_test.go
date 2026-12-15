@@ -51,6 +51,7 @@ func TestBriefErrorCode_NamesEveryBriefFailure(t *testing.T) {
 	for err, code := range map[error]string{
 		entity.ErrBriefOff: "brief_off", entity.ErrBriefMisconfigured: "brief_misconfigured",
 		entity.ErrBriefKeyRefused: "brief_key_refused", entity.ErrBriefModelNotFound: "brief_model_not_found",
+		entity.ErrBriefPromptCut:  "brief_prompt_cut",
 		&entity.BriefRetryError{}: "brief_provider_unavailable", entity.ErrBriefDailyLimit: "brief_daily_limit",
 		entity.ErrBriefRepositoryDisabled: "brief_repository_disabled", entity.ErrNotFound: "",
 	} {

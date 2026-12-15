@@ -89,7 +89,7 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 	}
 	params := sdk.MessageNewParams{
 		Model:     sdk.Model(m.model),
-		MaxTokens: int64(prompt.MaxOutputTokens),
+		MaxTokens: int64(prompt.MaxOutputTokens + briefmodel.ThinkingTokens),
 		System:    []sdk.TextBlockParam{{Text: prompt.System}},
 		Messages:  []sdk.MessageParam{sdk.NewUserMessage(sdk.NewTextBlock(prompt.User))},
 	}
@@ -102,6 +102,12 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 	})
 	if err != nil {
 		return entity.BriefText{}, err
+	}
+	if m.cfg.BaseURL != "" { // the operator's own server or gateway
+		read := msg.Usage.InputTokens + msg.Usage.CacheReadInputTokens + msg.Usage.CacheCreationInputTokens
+		if err := briefmodel.CheckPromptRead(prompt, read); err != nil {
+			return entity.BriefText{}, err
+		}
 	}
 	if msg.StopReason == sdk.StopReasonRefusal {
 		return entity.BriefText{}, fmt.Errorf("%w: the model declined to write this brief", entity.ErrBriefProviderUnavailable)
