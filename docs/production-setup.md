@@ -228,10 +228,10 @@ On the app's **General** page:
 | `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` | no | `25` / `10` | Defaults. Values that are not positive numbers fall back to them. |
 | `ALLOWED_GITHUB_ORGS` | no | `acme` or `acme,acme-labs` | Comma-separated organization logins, case-insensitive. Set: only members (public or private) of at least one of them can sign in, and users who leave lose their access within 15 minutes (§13.11). Unset or empty: sign-in is open to every GitHub account. Needs `GITHUB_APP_ID` and the key: without them the API refuses to start. |
 | `BOT_REVIEWS_ENABLED` | no | `false` | Review bots' findings in the PR drawer (§13.12). On when unset; `false`, `0`, `off` or `no` turns them off. |
-| `BRIEF_PROVIDER` | no | `anthropic` | "Brief me", AI briefs in the PR drawer (§13.13). Off when unset. The only provider this version ships is `anthropic`; `openai`, `opencode` and `gemini` are recognised and reported as not available yet. |
-| `BRIEF_API_KEY` | with a provider | `sk-ant-...` | Secret. The provider's API key. Logged only as its last four characters. |
-| `BRIEF_MODEL` | no | `claude-sonnet-5-5` | The model briefs use; the provider's default when unset. |
-| `BRIEF_BASE_URL` | no | `https://llm-gateway.internal` | A gateway that speaks the provider's API (for example a company proxy). `https`, or `http` only to localhost or a private address. Unset: the provider's own API. |
+| `BRIEF_PROVIDER` | no | `anthropic` | "Brief me", AI briefs in the PR drawer (§13.13). Off when unset. `anthropic` (Anthropic's API) or `openai` (any OpenAI-compatible Chat Completions API: OpenAI, a LiteLLM gateway, a self-hosted vLLM or Ollama); `opencode` and `gemini` are recognised and reported as not available yet. |
+| `BRIEF_API_KEY` | with a provider | `sk-ant-...` | Secret. The provider's API key. Logged only as its last four characters. Optional for `openai` when `BRIEF_BASE_URL` is localhost or a private address (a self-hosted server that takes no key). |
+| `BRIEF_MODEL` | `openai`: yes | `claude-sonnet-5-5` | The model briefs use. `anthropic` defaults to `claude-sonnet-5-5`; `openai` has no default: use the id the server's `GET /models` lists. |
+| `BRIEF_BASE_URL` | `openai`: yes | `https://api.openai.com/v1` | For `openai`, the API root with `/v1` (`https://api.openai.com/v1`, `http://localhost:11434/v1` for Ollama). For `anthropic`, an optional gateway that speaks its API. `https`, or `http` only to localhost or a private address. |
 | `BRIEF_DAILY_LIMIT_PER_USER` | no | `30` | Briefs each user may generate per 24 hours (1 to 10000). Reading a brief someone already made is free. |
 | `BRIEF_MAX_INPUT_BYTES` | no | `200000` | The most prompt one brief sends (10000 to 4000000); larger diffs are cut, largest first, and the brief says so. |
 
@@ -685,11 +685,13 @@ The PR drawer can show a **Resumo**: a short AI briefing of the PR from the read
 **What is sent, and where.** Only to the provider you configure, and only: the PR's title, description, author, branches and file list; the patches of the files the reader owns through CODEOWNERS (other files' patches never), trimmed to `BRIEF_MAX_INPUT_BYTES`; the PR conversation (comments, reviews, review threads); and the repository's agent guidelines and PR template, read at the base branch. The drawer says so, with the provider and model, before the first click. The model gets no tools and its answer is shown as plain text, labelled "Gerado por IA — confira antes de decidir".
 
 **Turn it on.**
-1. Get an API key from the provider (Anthropic: the Claude Console). Use a key for this deployment only, so you can revoke it alone.
-2. Put `BRIEF_API_KEY` in the secret store and set `BRIEF_PROVIDER=anthropic` (optionally `BRIEF_MODEL`, `BRIEF_BASE_URL`, the limits) as in §6.1.
+1. Get an API key from the provider (Anthropic: the Claude Console; OpenAI: the platform's API keys page; a gateway: its admin). Use a key for this deployment only, so you can revoke it alone.
+2. Put `BRIEF_API_KEY` in the secret store and set the provider as in §6.1:
+   - **Anthropic:** `BRIEF_PROVIDER=anthropic` (optionally `BRIEF_MODEL`, `BRIEF_BASE_URL`).
+   - **OpenAI-compatible:** `BRIEF_PROVIDER=openai`, `BRIEF_BASE_URL` (the API root with `/v1`) and `BRIEF_MODEL` (an id from its `GET /models`). This is the path when code must stay inside your network: point it at a vLLM or Ollama server on a private address, where no key is needed, or at a LiteLLM gateway that applies your company's policy.
 3. Before rolling it out, run the check as a one-off with the same environment: `server -check-config` (in the image: `docker run --rm --env-file api.env $REGISTRY/pr-follower-api:$TAG server -check-config`). It lists every setting problem with its fix and probes the provider with one read that spends no tokens; it exits non-zero on any error.
 4. Restart every API replica. The log shows one line such as `brief: provider=anthropic model=claude-sonnet-5-5 host=api.anthropic.com key=…XYZ4 state=ready`.
-5. The API needs outbound HTTPS to the provider's host (`api.anthropic.com`, or your `BRIEF_BASE_URL`): allow it in any egress firewall.
+5. The API needs outbound HTTPS to the provider's host (`api.anthropic.com`, or the host of your `BRIEF_BASE_URL`): allow it in any egress firewall.
 
 **Status.** A wrong setting never stops the API: briefs turn off and say why. The API probes the provider after start and every 30 minutes (one replica at a time) and records `ready`, `key_refused`, `model_not_found` or `unreachable`; a generation refused for the key or the model updates it at once. Any signed-in user sees it in the drawer ("Resumo indisponível" with a hint to pass on) and at `GET /api/v1/brief/status` (provider, model, host and state; never the key or the full base URL).
 
