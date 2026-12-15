@@ -109,6 +109,11 @@ describe('PrBriefComponent', () => {
     }
   });
 
+  it('says a provider with one address takes no BRIEF_BASE_URL', () => {
+    const { el } = render({ prId: 1, status: 'ready', view: view(null), failure: null }, { ...READY, provider: 'opencode', state: 'misconfigured', problems: ['base_url_not_used'] });
+    expect(el.textContent).toContain('remover BRIEF_BASE_URL');
+  });
+
   it('says the team turned briefs off in this repository', () => {
     const { el, button } = render({ prId: 1, status: 'ready', view: view(null, { repositoryDisabled: true, disabledBy: 'ana' }), failure: null });
     expect(el.textContent).toContain('A equipe desligou os resumos por IA neste repositório (por @ana).');

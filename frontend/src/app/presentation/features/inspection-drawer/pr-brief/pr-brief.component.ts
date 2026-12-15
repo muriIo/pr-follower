@@ -15,6 +15,7 @@ const PROBLEMS: ReadonlySet<string> = new Set([
   'key_missing',
   'model_missing',
   'base_url_missing',
+  'base_url_not_used',
   'base_url_invalid',
   'base_url_insecure',
   'daily_limit_invalid',

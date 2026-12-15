@@ -622,6 +622,7 @@
   "brief.problem.provider_unknown": "BRIEF_PROVIDER names a provider the panel does not know: ask whoever runs the panel to run server -check-config.",
   "brief.problem.provider_not_available": "This version of the panel does not talk to the provider in BRIEF_PROVIDER yet.",
   "brief.problem.key_missing": "BRIEF_API_KEY is missing: ask whoever runs the panel to set the key.",
+  "brief.problem.base_url_not_used": "The chosen provider takes no BRIEF_BASE_URL: ask whoever runs the panel to remove it.",
   "brief.problem.base_url_invalid": "BRIEF_BASE_URL is not a valid address: ask whoever runs the panel to check it.",
   "brief.problem.base_url_insecure": "BRIEF_BASE_URL uses http to a public address: ask whoever runs the panel to use https.",
   "brief.problem.daily_limit_invalid": "BRIEF_DAILY_LIMIT_PER_USER is not a valid number: ask whoever runs the panel to check it.",

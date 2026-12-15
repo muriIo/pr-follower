@@ -622,6 +622,7 @@
   "brief.problem.provider_unknown": "BRIEF_PROVIDER tem um provedor que o painel não conhece: peça para quem opera o painel rodar server -check-config.",
   "brief.problem.provider_not_available": "Esta versão do painel ainda não fala com o provedor escolhido em BRIEF_PROVIDER.",
   "brief.problem.key_missing": "Falta BRIEF_API_KEY: peça para quem opera o painel configurar a chave.",
+  "brief.problem.base_url_not_used": "BRIEF_BASE_URL não serve para o provedor escolhido: peça para quem opera o painel remover BRIEF_BASE_URL.",
   "brief.problem.base_url_invalid": "BRIEF_BASE_URL não é um endereço válido: peça para quem opera o painel conferir.",
   "brief.problem.base_url_insecure": "BRIEF_BASE_URL usa http para um endereço público: peça para quem opera o painel usar https.",
   "brief.problem.daily_limit_invalid": "BRIEF_DAILY_LIMIT_PER_USER não é um número válido: peça para quem opera o painel conferir.",
