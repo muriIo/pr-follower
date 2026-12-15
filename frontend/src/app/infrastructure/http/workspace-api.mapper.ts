@@ -626,6 +626,9 @@ function mapSeatPrToModel(pr: ApiPullRequestDto, codeowners: CodeownersState | u
 /** Dependabot titles look like "chore(deps): bump axios from 1.7.7 to 2.0.0". */
 const DEPENDABOT_TITLE = /\bbump (\S+) from (\S+) to (\S+)/i;
 
+/** How many lines before the usage the server's snippet starts, fewer at the top of the file (blastradius.Scanner). */
+const SNIPPET_LINES_BEFORE = 2;
+
 function mapDependabotPrToModel(
   pr: ApiPullRequestDto,
   analysis: ApiDependabotAnalysisDto | undefined,
@@ -716,7 +719,7 @@ function mapDependabotPrToModel(
     breaks: verdict === 'alto',
     snippets: [
       {
-        start: Math.max(1, u.line_number - 1),
+        start: Math.max(1, u.line_number - SNIPPET_LINES_BEFORE),
         hit: u.line_number,
         lines: u.code_snippet.split('\n'),
       },

@@ -143,7 +143,8 @@ describe('workspace-api.mapper', () => {
                   file_path: 'src/infra/payment-gateway.client.ts',
                   line_number: 4,
                   import_stmt: "import axios from 'axios';",
-                  code_snippet: "import { Injectable } from '@nestjs/common';\nimport axios from 'axios';",
+                  code_snippet:
+                    "import { Injectable } from '@nestjs/common';\nimport { config } from '../config';\nimport axios from 'axios';\n\n@Injectable()",
                 },
               ],
               advisories_and_notes: [
@@ -193,6 +194,10 @@ describe('workspace-api.mapper', () => {
     expect(depPr.score).toBe(88);
     expect(depPr.via?.length).toBe(1);
     expect(depPr.blasts?.length).toBe(1);
+    // The server sends up to two lines before the usage: the highlighted line must be the import itself.
+    const snippet = depPr.blasts![0].snippets[0];
+    expect(snippet.start).toBe(2);
+    expect(snippet.lines[snippet.hit - snippet.start]).toBe("import axios from 'axios';");
     expect(depPr.noteWarn).toBe(true);
 
     expect(dataset!.events.length).toBe(1);

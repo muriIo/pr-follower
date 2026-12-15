@@ -429,7 +429,9 @@ button.pf-blast-head { white-space: normal; text-align: left; border-bottom-colo
 app-sidebar-nav, app-inspection-drawer,
 app-seats-view, app-codeowners-inbox-view, app-dependabot-radar-view, app-timeline-view, app-repository-import-view,
 app-page-header, app-batch-merge-bar,
-app-dependabot-impact, app-changed-files, app-review-list { display: contents; }
+app-dependabot-impact, app-changed-files, app-review-list,
+app-pr-brief, app-checks-panel, app-bot-findings, app-drawer-action-notes,
+.pf-drawer-foot > app-cancellable-action { display: contents; }
 /* The dot component wraps its <span>; without this the span is plain inline and renders at 0x0. */
 app-status-dot { display: inline-flex; align-items: center; flex: none; }
 
