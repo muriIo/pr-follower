@@ -7,8 +7,8 @@
       <span class="pf-tag" [title]="'brief.trimmedHint' | t">{{ 'brief.trimmed' | t }}</span>
     }
   </div>
-  <p class="pf-brief-meta">
-    {{ 'brief.madeFor' | t: { sha: sha(), time: time(), login: brief().createdBy } }} ·
+  <p class="pf-brief-meta" [title]="madeAtFull()">
+    {{ madeFor() }} ·
     {{ 'brief.madeWith' | t: { provider: (providerKey() | t), model: model() } }}
   </p>
   <div class="pf-brief-actions">

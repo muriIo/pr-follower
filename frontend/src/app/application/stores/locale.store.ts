@@ -598,6 +598,7 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   "brief.trimmed": "trecho cortado",
   "brief.trimmedHint": "Parte dos diffs foi cortada para caber no limite de tamanho.",
   "brief.madeFor": "Feito para {sha} às {time} por @{login}",
+  "brief.madeFor.dated": "Feito para {sha} em {date} às {time} por @{login}",
   "brief.madeWith": "Por {provider} ({model})",
   "brief.provider.anthropic": "Anthropic",
   "brief.provider.openai": "OpenAI",

@@ -221,7 +221,7 @@ Everything from the PR is untrusted: the prompt fences it as data, the model get
 **UX: a "Resumo" section at the top of the drawer.**
 - *Before the first brief:* one line saying what will be sent and where ("Envia o diff dos seus arquivos, a conversa e as regras do repositório para Anthropic (claude-sonnet-5-5)") and the "Gerar resumo" button.
 - *Generating:* a skeleton with "Cancelar"; other readers who join see the same state.
-- *Ready:* the summary first, then the non-empty groups in this order: seus arquivos, riscos, pendências na conversa, regras do repositório, perguntas para o autor. The footer shows the commit and time, "trecho cortado" when trimmed, the provider and model, "Gerar de novo" and "Pedir outro provedor". A stale brief keeps showing with a "desatualizado" tag.
+- *Ready:* the summary first, then the non-empty groups in this order: seus arquivos, riscos, pendências na conversa, regras do repositório, perguntas para o autor. The footer shows the commit and time (with the date when it was not made today), "trecho cortado" when trimmed, the provider and model, "Gerar de novo" and "Pedir outro provedor". A stale brief keeps showing with a "desatualizado" tag.
 - *Error:* the ADR-0013 message and "Tentar de novo". The rest of the drawer is unaffected.
 
 **ADRs these flows touch** (each checked in every slice's PR, with the evidence in its description):

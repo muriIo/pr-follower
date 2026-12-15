@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LocaleStore } from '../../../../application/stores/locale.store';
 import { TRANSLATION_GATEWAY } from '../../../../domain/gateways/workspace.gateways';
 import { PrBrief } from '../../../../domain/models/brief.models';
 import { BriefFooterComponent } from './brief-footer.component';
@@ -27,10 +28,35 @@ function render(brief: PrBrief, canGenerate = true) {
   const regenerate = vi.fn();
   fixture.componentInstance.regenerate.subscribe(regenerate);
   fixture.detectChanges();
-  return { el: fixture.nativeElement as HTMLElement, regenerate };
+  return { el: fixture.nativeElement as HTMLElement, regenerate, locale: TestBed.inject(LocaleStore), detectChanges: () => fixture.detectChanges() };
 }
 
 describe('BriefFooterComponent', () => {
+  afterEach(() => vi.useRealTimers());
+
+  // Local times, so the day is the reader's whatever the machine's time zone.
+  it.each([
+    ['today', new Date(2026, 11, 15, 13, 51), 'Feito para abcdef1 às 13:51 por @octocat'],
+    ['yesterday, hours ago', new Date(2026, 11, 14, 23, 50), 'Feito para abcdef1 em 14 de dez. às 23:50 por @octocat'],
+    ['a previous year', new Date(2025, 11, 15, 13, 51), 'Feito para abcdef1 em 15 de dez. de 2025 às 13:51 por @octocat'],
+  ])('says when it was made: %s', (_name, made, text) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15, 18, 0) });
+    const { el } = render({ ...BRIEF, createdAt: made.toISOString() });
+    expect(el.textContent).toContain(text);
+    const title = el.querySelector('.pf-brief-meta')?.getAttribute('title') ?? '';
+    expect(title).toContain(String(made.getFullYear()));
+    expect(title).toContain(made.getHours() + ':');
+  });
+
+  it('writes the date in the panel’s language', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15, 18, 0) });
+    const { el, locale, detectChanges } = render({ ...BRIEF, createdAt: new Date(2026, 11, 12, 13, 51).toISOString() });
+    locale.locale.set('en-US');
+    detectChanges();
+    expect(el.textContent).toContain('Dec 12');
+    expect(el.textContent).not.toContain('de dez');
+  });
+
   it('names the commit, author, provider and model, and regenerates', () => {
     const { el, regenerate } = render(BRIEF);
     expect(el.textContent).toContain('abcdef1');

@@ -605,6 +605,7 @@
   "brief.trimmed": "cut to fit",
   "brief.trimmedHint": "Part of the diffs was cut to fit the size limit.",
   "brief.madeFor": "Made for {sha} at {time} by @{login}",
+  "brief.madeFor.dated": "Made for {sha} on {date} at {time} by @{login}",
   "brief.madeWith": "By {provider} ({model})",
   "brief.provider.anthropic": "Anthropic",
   "brief.provider.openai": "OpenAI",
