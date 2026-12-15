@@ -22,6 +22,8 @@ func TestBriefStateOf_NamesWhatAnErrorProvesAboutTheProvider(t *testing.T) {
 		{entity.ErrBriefModelNotFound, entity.BriefStateModelNotFound, true},
 		{entity.ErrBriefMisconfigured, entity.BriefStateMisconfigured, true},
 		{&entity.BriefRetryError{RetryAt: time.Now(), Detail: "rate limited"}, entity.BriefStateUnreachable, true},
+		// The key and the model are right; only a generation finds out there is nothing to pay it with.
+		{entity.ErrBriefNoCredits, entity.BriefStateReady, true},
 		{context.Canceled, "", false},
 		{entity.ErrBriefDailyLimit, "", false},
 	}
@@ -52,6 +54,7 @@ func TestBriefErrorCode_NamesEveryBriefFailure(t *testing.T) {
 		entity.ErrBriefOff: "brief_off", entity.ErrBriefMisconfigured: "brief_misconfigured",
 		entity.ErrBriefKeyRefused: "brief_key_refused", entity.ErrBriefModelNotFound: "brief_model_not_found",
 		entity.ErrBriefPromptCut:  "brief_prompt_cut",
+		entity.ErrBriefNoCredits:  "brief_no_credits",
 		&entity.BriefRetryError{}: "brief_provider_unavailable", entity.ErrBriefDailyLimit: "brief_daily_limit",
 		entity.ErrBriefRepositoryDisabled: "brief_repository_disabled", entity.ErrNotFound: "",
 	} {

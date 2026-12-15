@@ -170,6 +170,7 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 type apiError struct {
 	Error struct {
 		Message string `json:"message"`
+		Type    string `json:"type"`
 		Code    any    `json:"code"`
 	} `json:"error"`
 }
@@ -220,7 +221,10 @@ func (m *Model) call(ctx context.Context, method, target string, payload []byte,
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return body, nil
 	}
-	detail := errorDetail(body, resp.StatusCode)
+	detail := briefmodel.Detail(errorDetail(body, resp.StatusCode), m.cfg.APIKey)
+	if noCredits(body, resp.StatusCode) {
+		return nil, resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefNoCredits, detail))
+	}
 	switch resp.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return nil, resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefKeyRefused, detail))
@@ -254,6 +258,24 @@ func errorDetail(body []byte, status int) string {
 		return e.Error.Message
 	}
 	return http.StatusText(status)
+}
+
+// noCredits reports whether the provider will not answer until someone pays or raises a limit.
+// OpenAI says so with a 429, like a rate limit, told apart by its code; OpenCode with a 402.
+func noCredits(body []byte, status int) bool {
+	if status == http.StatusPaymentRequired {
+		return true
+	}
+	var e apiError
+	if status != http.StatusTooManyRequests || json.Unmarshal(body, &e) != nil {
+		return false
+	}
+	switch e.Error.Code {
+	case "credit_balance_exhausted", "insufficient_quota", "organization_spend_limit_exceeded",
+		"project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded":
+		return true
+	}
+	return e.Error.Type == "insufficient_quota"
 }
 
 // retryAfter reads Retry-After in seconds; without one it suggests a minute.

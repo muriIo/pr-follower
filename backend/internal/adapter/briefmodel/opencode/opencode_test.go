@@ -28,6 +28,7 @@ const (
 	completionBody = `{"id":"gen-1","object":"chat.completion","created":1,"model":"kimi-k3",
 		"choices":[{"index":0,"message":{"role":"assistant","content":"{\"summary\":[\"ok\"]}","reasoning_content":"thinking"},"finish_reason":"stop"}]}`
 	meRefused   = `{"error":{"code":"unauthorized","message":"The credential is missing, invalid, or expired.","hint":"Send Authorization: Bearer <api-key> with a valid API key."}}`
+	noBalance   = `{"type":"error","error":{"type":"CreditsError","message":"Insufficient balance"}}`
 	chatRefused = `{"error":{"type":"authentication_error","message":"Invalid credential"}}`
 )
 
@@ -144,6 +145,20 @@ func TestBrief_KeyRefusedIsNotRetried(t *testing.T) {
 	}
 }
 
+func TestBrief_NoBalanceIsNotRetried(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		reply(w, 402, noBalance)
+	}))
+	defer server.Close()
+	_, err := newModel(server, "kimi-k3").Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	if !errors.Is(err, entity.ErrBriefNoCredits) || calls.Load() != 1 {
+		t.Fatalf("err = %v, calls = %d", err, calls.Load())
+	}
+}
+
 func TestNew_DefaultsToOpenCodesOwnHost(t *testing.T) {
 	t.Parallel()
 	var asked []string
@@ -169,3 +184,18 @@ func TestNew_DefaultsToOpenCodesOwnHost(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A gateway may repeat the key it was sent; errors are logged and shown, so it never gets that far.
+func TestBrief_AnErrorNeverRepeatsTheKey(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"type":"x","message":"bad key oc_sk_test here"}}`))
+	}))
+	defer server.Close()
+	_, err := newModel(server, "kimi-k3").Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	if err == nil || strings.Contains(err.Error(), "oc_sk_test") || !strings.Contains(err.Error(), "bad key") {
+		t.Fatalf("err = %v", err)
+	}
+}

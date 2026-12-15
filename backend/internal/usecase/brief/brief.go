@@ -501,6 +501,8 @@ func (uc *UseCase) generate(ctx context.Context, user entity.User, t target, run
 		if b.ErrorCode == "" {
 			b.ErrorCode = "brief_provider_unavailable"
 		}
+		slog.Warn("brief: the provider made no brief", "provider", b.Provider, "model", b.Model, "host", b.Host,
+			"code", b.ErrorCode, "input_bytes", b.InputBytes, "err", loggable(err, prompt))
 		restored, ferr := uc.d.Store.RestoreBrief(store, t.key, runID)
 		if ferr == nil && !restored {
 			_, ferr = uc.d.Store.FinishBrief(store, b)
@@ -530,6 +532,19 @@ func (uc *UseCase) generate(ctx context.Context, user entity.User, t target, run
 		uc.announceEnd(store, t, string(b.Status))
 	}
 	return uc.d.Store.GetBrief(store, t.key)
+}
+
+// loggable is a provider's error without any of the prompt: some servers quote the request they
+// refuse, and a company's code does not belong in the log (ADR-0018).
+func loggable(err error, prompt entity.BriefPrompt) string {
+	const quote = 24 // bytes in a row that are no coincidence
+	msg := err.Error()
+	for i := 0; i+quote <= len(msg); i++ {
+		if strings.Contains(prompt.User, msg[i:i+quote]) {
+			return "withheld: the provider's answer quotes the prompt"
+		}
+	}
+	return msg
 }
 
 // release ends a run that made no brief, even when its request was cancelled, and tells the readers

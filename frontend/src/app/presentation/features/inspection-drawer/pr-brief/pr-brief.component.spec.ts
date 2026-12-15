@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { BriefDrawerState, BriefStore } from '../../../../application/stores/brief.store';
 import { TRANSLATION_GATEWAY } from '../../../../domain/gateways/workspace.gateways';
+import { toActionErrorCode } from '../../../../domain/models/action-error.models';
 import { BriefProviderStatus, PrBrief, PrBriefView } from '../../../../domain/models/brief.models';
 import { PrBriefComponent } from './pr-brief.component';
 
@@ -98,6 +99,11 @@ describe('PrBriefComponent', () => {
   it('says a brief of a cut prompt was discarded and what to change', () => {
     const { el } = render({ prId: 1, status: 'error', view: view(null), failure: { code: 'brief_prompt_cut', detail: '', time: '' } });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('BRIEF_MAX_INPUT_BYTES');
+  });
+
+  it('says the provider account has no credits and who can fix it', () => {
+    const { el } = render({ prId: 1, status: 'error', view: view(null), failure: { code: toActionErrorCode('brief_no_credits'), detail: '', time: '' } });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('sem créditos');
   });
 
   it('says why briefs are unavailable when the provider is not ready', () => {
