@@ -24,6 +24,9 @@ var (
 	// ErrBriefPromptCut means the provider read only part of the prompt: its context window is
 	// smaller than BRIEF_MAX_INPUT_BYTES. Trying again does not help; the operator changes one of them.
 	ErrBriefPromptCut = errors.New("the ai provider read only part of the prompt")
+	// ErrBriefNoCredits means the provider will not write briefs until someone pays: the account has no
+	// credits left, or reached its spend limit. The key and the model are right, so no probe sees it.
+	ErrBriefNoCredits = errors.New("the ai provider account has no credits or reached its spend limit")
 	// ErrBriefDailyLimit means the reader used every generation of the day (BRIEF_DAILY_LIMIT_PER_USER).
 	ErrBriefDailyLimit = errors.New("daily ai brief limit reached")
 	// ErrBriefRepositoryDisabled means the repository's team turned briefs off for it.
@@ -79,6 +82,8 @@ func BriefStateOf(err error) (BriefState, bool) {
 	switch {
 	case err == nil:
 		return BriefStateReady, true
+	case errors.Is(err, ErrBriefNoCredits):
+		return BriefStateReady, true // the settings are right, and credits may be back at any moment
 	case errors.Is(err, ErrBriefKeyRefused):
 		return BriefStateKeyRefused, true
 	case errors.Is(err, ErrBriefModelNotFound):
@@ -258,6 +263,8 @@ func BriefErrorCode(err error) string {
 		return "brief_provider_unavailable"
 	case errors.Is(err, ErrBriefPromptCut):
 		return "brief_prompt_cut"
+	case errors.Is(err, ErrBriefNoCredits):
+		return "brief_no_credits"
 	case errors.Is(err, ErrBriefDailyLimit):
 		return "brief_daily_limit"
 	case errors.Is(err, ErrBriefRepositoryDisabled):

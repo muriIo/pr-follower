@@ -29,6 +29,10 @@ const (
 		"choices":[{"index":0,"message":{"role":"assistant","content":""},"finish_reason":"content_filter"}]}`
 	authError      = `{"error":{"message":"Incorrect API key provided: sk-...test.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}`
 	notFoundError  = `{"error":{"message":"The model 'nope' does not exist","type":"invalid_request_error","param":null,"code":"model_not_found"}}`
+	noCredits      = `{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","param":null,"code":"credit_balance_exhausted"}}`
+	oldNoCredits   = `{"error":{"message":"You exceeded your current quota","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}`
+	spendLimit     = `{"error":{"message":"Project spend limit reached","type":"rate_limit_error","param":null,"code":"project_spend_limit_exceeded"}}`
+	usageLimit     = `{"error":{"message":"Organization usage limit reached","type":"rate_limit_error","param":null,"code":"organization_usage_limit_exceeded"}}`
 	rateError      = `{"error":{"message":"Rate limit reached","type":"requests","param":null,"code":"rate_limit_exceeded"}}`
 	invalidRequest = `{"error":{"message":"This model's maximum context length is 8192 tokens","type":"invalid_request_error","param":"messages","code":"context_length_exceeded"}}`
 )
@@ -200,6 +204,12 @@ func TestBrief_MapsFailures(t *testing.T) {
 		{401, authError, entity.ErrBriefKeyRefused, 1},
 		{404, notFoundError, entity.ErrBriefModelNotFound, 1},
 		{400, invalidRequest, entity.ErrBriefProviderUnavailable, 1},
+		{429, noCredits, entity.ErrBriefNoCredits, 1},
+		{429, oldNoCredits, entity.ErrBriefNoCredits, 1},
+		{429, spendLimit, entity.ErrBriefNoCredits, 1},
+		{429, usageLimit, entity.ErrBriefNoCredits, 1},
+		{402, `{"error":{"message":"Payment Required"}}`, entity.ErrBriefNoCredits, 1},
+		{429, rateError, entity.ErrBriefProviderUnavailable, 1},
 		{500, `{"error":{"message":"boom"}}`, entity.ErrBriefProviderUnavailable, 1}, // a POST is not repeated on 5xx
 	}
 	for _, c := range cases {
@@ -306,5 +316,20 @@ func TestBrief_OpenAIItselfGetsRoomForThinking(t *testing.T) {
 		if _, err := openai.New(openai.Config{APIKey: "k", Model: "m", BaseURL: base, HTTPClient: client}).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 4000}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A gateway may repeat the key it was sent; errors are logged and shown, so it never gets that far.
+func TestBrief_AnErrorNeverRepeatsTheKey(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"type":"x","message":"bad key sk-test here"}}`))
+	}))
+	defer server.Close()
+	_, err := newModel(server, "team-model").Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	if err == nil || strings.Contains(err.Error(), "sk-test") || !strings.Contains(err.Error(), "bad key") {
+		t.Fatalf("err = %v", err)
 	}
 }

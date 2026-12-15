@@ -152,7 +152,7 @@ func TestBrief_MapsFailures(t *testing.T) {
 		{"key refused", 400, keyInvalid, entity.ErrBriefKeyRefused},
 		{"model gone", 404, notFound, entity.ErrBriefModelNotFound},
 		{"prompt too long", 400, tooLong, entity.ErrBriefProviderUnavailable},
-		{"no credit", 402, noCredit, entity.ErrBriefProviderUnavailable},
+		{"no credit", 402, noCredit, entity.ErrBriefNoCredits},
 		{"broken", 500, `{"error":{"message":"boom"}}`, entity.ErrBriefProviderUnavailable},
 		{"prompt blocked", 200, promptBlocked, entity.ErrBriefProviderUnavailable},
 		{"answer blocked", 200, answerBlocked, entity.ErrBriefProviderUnavailable},
@@ -284,5 +284,20 @@ func TestBrief_APromptCutByTheServerIsNotABrief(t *testing.T) {
 	got, err := newModel(server, "m").Brief(context.Background(), entity.BriefPrompt{System: "s", User: strings.Repeat("x", 60_000), MaxOutputTokens: 10})
 	if !errors.Is(err, entity.ErrBriefPromptCut) {
 		t.Fatalf("Brief() = %+v, %v", got, err)
+	}
+}
+
+// A gateway may repeat the key it was sent; errors are logged and shown, so it never gets that far.
+func TestBrief_AnErrorNeverRepeatsTheKey(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"type":"x","message":"bad key AIza-test here"}}`))
+	}))
+	defer server.Close()
+	_, err := newModel(server, "m").Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	if err == nil || strings.Contains(err.Error(), "AIza-test") || !strings.Contains(err.Error(), "bad key") {
+		t.Fatalf("err = %v", err)
 	}
 }

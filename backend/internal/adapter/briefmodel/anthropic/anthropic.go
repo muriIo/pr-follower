@@ -142,7 +142,10 @@ func (m *Model) classify(ctx context.Context, err error, idempotent bool) error 
 		}
 		return resilience.Permanent(wrapped)
 	}
-	detail := apiErr.Message
+	detail := briefmodel.Detail(apiErr.Message, m.cfg.APIKey)
+	if noCredits(apiErr) {
+		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefNoCredits, detail))
+	}
 	switch apiErr.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefKeyRefused, detail))
@@ -164,6 +167,22 @@ func (m *Model) classify(ctx context.Context, err error, idempotent bool) error 
 		return wrapped
 	}
 	return resilience.Permanent(wrapped)
+}
+
+// noCredits reports whether Anthropic will not answer until someone pays or raises a limit. An empty
+// balance and a spend limit the customer set are 400s without an error code, told apart from a bad
+// request only by their message (seen live 2026-12-15).
+func noCredits(err *sdk.Error) bool {
+	switch err.ErrorCode() {
+	case sdk.ErrorCodeEnforcedSpendLimitReached, sdk.ErrorCodeContractSpendLimitReached:
+		return true
+	}
+	if err.StatusCode == http.StatusPaymentRequired {
+		return true
+	}
+	msg := strings.ToLower(err.Message)
+	return err.StatusCode == http.StatusBadRequest &&
+		(strings.Contains(msg, "credit balance is too low") || strings.Contains(msg, "api usage limits"))
 }
 
 // retryAfter reads Retry-After in seconds; without one it suggests a minute.

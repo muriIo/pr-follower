@@ -248,6 +248,7 @@ func (m *Model) classify(resp *http.Response, body []byte, idempotent bool) erro
 	if detail == "" {
 		detail = http.StatusText(resp.StatusCode)
 	}
+	detail = briefmodel.Detail(detail, m.cfg.APIKey)
 	keyInvalid := false
 	for _, d := range e.Error.Details {
 		keyInvalid = keyInvalid || d.Reason == "API_KEY_INVALID"
@@ -256,6 +257,8 @@ func (m *Model) classify(resp *http.Response, body []byte, idempotent bool) erro
 	case keyInvalid, resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
 		// A wrong key is a 400 here, told apart from a bad request only by its reason.
 		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefKeyRefused, detail))
+	case resp.StatusCode == http.StatusPaymentRequired: // the Prepay balance is empty
+		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefNoCredits, detail))
 	case resp.StatusCode == http.StatusNotFound && e.Error.Status == "NOT_FOUND":
 		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefModelNotFound, detail))
 	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode == http.StatusServiceUnavailable:

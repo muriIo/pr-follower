@@ -23,6 +23,7 @@ export type ActionErrorCode =
   | 'brief_model_not_found'
   | 'brief_provider_unavailable'
   | 'brief_prompt_cut'
+  | 'brief_no_credits'
   | 'brief_daily_limit'
   | 'brief_repository_disabled'
   | 'unknown';
@@ -51,6 +52,7 @@ const KNOWN_CODES: readonly string[] = [
   'brief_model_not_found',
   'brief_provider_unavailable',
   'brief_prompt_cut',
+  'brief_no_credits',
   'brief_daily_limit',
   'brief_repository_disabled',
 ];

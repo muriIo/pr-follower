@@ -513,6 +513,9 @@ func runCheckConfig(ctx context.Context, cfg *config.Config, loadErr error) int 
 		return 1
 	}
 	fmt.Println("configuration OK")
+	if state == entity.BriefStateReady {
+		fmt.Println("note: the probe spends no tokens, so it cannot see whether the provider account has credits")
+	}
 	return 0
 }
 
