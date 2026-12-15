@@ -110,11 +110,17 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 	if msg.StopReason == sdk.StopReasonRefusal {
 		return entity.BriefText{}, fmt.Errorf("%w: the model declined to write this brief", entity.ErrBriefProviderUnavailable)
 	}
+	if msg.StopReason == sdk.StopReasonMaxTokens {
+		return entity.BriefText{}, fmt.Errorf("%w: the model reached its output limit before finishing the brief", entity.ErrBriefProviderUnavailable)
+	}
 	var text strings.Builder
 	for _, block := range msg.Content {
 		if b, ok := block.AsAny().(sdk.TextBlock); ok {
 			text.WriteString(b.Text)
 		}
+	}
+	if strings.TrimSpace(text.String()) == "" {
+		return entity.BriefText{}, fmt.Errorf("%w: the model answered no text", entity.ErrBriefProviderUnavailable)
 	}
 	return entity.BriefText{Text: text.String()}, nil
 }

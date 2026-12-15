@@ -138,6 +138,23 @@ func TestBrief_RefusalsAreProviderUnavailable(t *testing.T) {
 	}
 }
 
+// Reasoning counts against the limit, so a model may stop before it writes or halfway through.
+func TestBrief_AnAnswerCutOrEmptyIsNotABrief(t *testing.T) {
+	t.Parallel()
+	for name, choice := range map[string]string{
+		"nothing written": `{"message":{"content":""},"finish_reason":"length"}`,
+		"cut halfway":     `{"message":{"content":"{\"summary\":[\"o"},"finish_reason":"length"}`,
+		"blank":           `{"message":{"content":" \n"},"finish_reason":"stop"}`,
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reply(w, 200, `{"choices":[`+choice+`]}`) }))
+		got, err := newModel(server, "team-model").Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+		server.Close()
+		if !errors.Is(err, entity.ErrBriefProviderUnavailable) {
+			t.Errorf("%s: Brief() = %+v, %v", name, got, err)
+		}
+	}
+}
+
 func TestBrief_RetriesOnlyWhatTheProviderSaysToRetry(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32

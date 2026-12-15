@@ -140,7 +140,10 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 	if (choice.Message.Refusal != nil && *choice.Message.Refusal != "") || choice.FinishReason == "content_filter" {
 		return entity.BriefText{}, fmt.Errorf("%w: the model declined to write this brief", entity.ErrBriefProviderUnavailable)
 	}
-	if choice.Message.Content == nil {
+	if choice.FinishReason == "length" {
+		return entity.BriefText{}, fmt.Errorf("%w: the model reached its output limit before finishing the brief", entity.ErrBriefProviderUnavailable)
+	}
+	if choice.Message.Content == nil || strings.TrimSpace(*choice.Message.Content) == "" {
 		return entity.BriefText{}, fmt.Errorf("%w: the model answered no text", entity.ErrBriefProviderUnavailable)
 	}
 	return entity.BriefText{Text: *choice.Message.Content}, nil

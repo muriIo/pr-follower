@@ -23,6 +23,10 @@ const (
 		"content":[{"type":"text","text":"{\"summary\":[\"ok\"]}"}],"usage":{"input_tokens":10,"output_tokens":5}}`
 	refusalBody = `{"id":"msg_02","type":"message","role":"assistant","model":"claude-sonnet-5-5","stop_reason":"refusal",
 		"content":[],"usage":{"input_tokens":10,"output_tokens":0}}`
+	cutBody = `{"id":"msg_03","type":"message","role":"assistant","model":"claude-sonnet-5-5","stop_reason":"max_tokens",
+		"content":[{"type":"text","text":"{\"summary\":[\"o"}],"usage":{"input_tokens":10,"output_tokens":10}}`
+	emptyBody = `{"id":"msg_04","type":"message","role":"assistant","model":"claude-sonnet-5-5","stop_reason":"end_turn",
+		"content":[],"usage":{"input_tokens":10,"output_tokens":0}}`
 	authError      = `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_1"}`
 	permError      = `{"type":"error","error":{"type":"permission_error","message":"key cannot use this model"}}`
 	notFoundError  = `{"type":"error","error":{"type":"not_found_error","message":"model: claude-nope"}}`
@@ -178,6 +182,8 @@ func TestBrief_MapsFailures(t *testing.T) {
 		{404, notFoundError, entity.ErrBriefModelNotFound},
 		{400, invalidRequest, entity.ErrBriefProviderUnavailable},
 		{200, refusalBody, entity.ErrBriefProviderUnavailable},
+		{200, cutBody, entity.ErrBriefProviderUnavailable},
+		{200, emptyBody, entity.ErrBriefProviderUnavailable},
 	}
 	for _, c := range cases {
 		var calls atomic.Int32
