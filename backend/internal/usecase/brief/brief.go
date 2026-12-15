@@ -482,12 +482,12 @@ func (uc *UseCase) generate(ctx context.Context, user entity.User, t target, run
 		err = ctx.Err()
 	}
 	if err != nil {
-		_ = uc.d.Store.ReleaseBrief(ctx, t.key, runID)
+		uc.release(ctx, t, runID)
 		return entity.Brief{}, err
 	}
 	text, err := uc.d.Model.Brief(ctx, prompt)
 	if ctx.Err() != nil {
-		_ = uc.d.Store.ReleaseBrief(ctx, t.key, runID)
+		uc.release(ctx, t, runID)
 		return entity.Brief{}, context.Cause(ctx)
 	}
 	// The outcome is stored even if the request goes away now.
@@ -515,7 +515,7 @@ func (uc *UseCase) generate(ctx context.Context, user entity.User, t target, run
 				slog.Warn("brief: recording the provider state failed", "err", serr)
 			}
 		}
-		uc.announceReady(store, t, b.Status)
+		uc.announceEnd(store, t, string(b.Status))
 		return entity.Brief{}, err
 	}
 	b.Status, b.Body = entity.BriefReady, service.ParseBriefAnswer(text.Text)
@@ -527,17 +527,30 @@ func (uc *UseCase) generate(ctx context.Context, user entity.User, t target, run
 		if err := uc.d.Store.RecordBriefUsage(store, user.ID, runID, b.CreatedAt); err != nil {
 			slog.Warn("brief: recording usage failed", "err", err)
 		}
-		uc.announceReady(store, t, b.Status)
+		uc.announceEnd(store, t, string(b.Status))
 	}
 	return uc.d.Store.GetBrief(store, t.key)
 }
 
-func (uc *UseCase) announceReady(ctx context.Context, t target, status entity.BriefStatus) {
+// release ends a run that made no brief, even when its request was cancelled, and tells the readers
+// waiting on it. A run that had lost its claim changed nothing, so it says nothing (ADR-0011).
+func (uc *UseCase) release(ctx context.Context, t target, runID string) {
+	ctx = context.WithoutCancel(ctx)
+	held, err := uc.d.Store.ReleaseBrief(ctx, t.key, runID)
+	if err != nil {
+		slog.Warn("brief: releasing a claim failed", "err", err)
+	}
+	if held {
+		uc.announceEnd(ctx, t, "released")
+	}
+}
+
+func (uc *UseCase) announceEnd(ctx context.Context, t target, status string) {
 	now := uc.d.Now().UTC()
 	if err := uc.d.Events.Publish(ctx, entity.ActivityEvent{
 		ID: fmt.Sprintf("brief-ready-%d-%d", t.pr.ID, now.UnixNano()), Type: entity.EventBriefReady,
 		RepositoryID: t.repo.ID, RepositoryName: t.repo.FullName, PullRequestID: t.pr.ID, PRNumber: t.pr.Number,
-		Params: map[string]string{"status": string(status)}, OccurredAt: now,
+		Params: map[string]string{"status": status}, OccurredAt: now,
 	}); err != nil {
 		slog.Warn("brief: announcing a finished brief failed", "err", err)
 	}

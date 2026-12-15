@@ -76,14 +76,14 @@ func TestBriefStore_OneClaimPerKeyUntilItGoesStaleOrIsReplaced(t *testing.T) {
 			if !claim("r5", t0.Add(10*time.Minute), true) {
 				t.Fatal("\"Gerar de novo\" replaces a ready brief")
 			}
-			if err := store.ReleaseBrief(ctx, key, "other"); err != nil {
-				t.Fatal(err)
+			if held, err := store.ReleaseBrief(ctx, key, "other"); err != nil || held {
+				t.Fatalf("another run held nothing: %v %v", held, err)
 			}
 			if _, err := store.GetBrief(ctx, key); err != nil {
 				t.Fatal("another run's release leaves the claim alone")
 			}
-			if err := store.ReleaseBrief(ctx, key, "r5"); err != nil {
-				t.Fatal(err)
+			if held, err := store.ReleaseBrief(ctx, key, "r5"); err != nil || !held {
+				t.Fatalf("the holder releases: %v %v", held, err)
 			}
 			if back, err := store.GetBrief(ctx, key); err != nil || back.Status != entity.BriefReady || !back.CreatedAt.Equal(t0.Add(4*time.Minute)) {
 				t.Fatalf("a cancelled \"Gerar de novo\" leaves the brief there was: %+v %v", back, err)
@@ -212,8 +212,8 @@ func TestBriefStore_ReleasingAFirstOrFailedGenerationLeavesNothing(t *testing.T)
 					}
 				}
 				run("b")
-				if err := store.ReleaseBrief(ctx, key, "b"); err != nil {
-					t.Fatal(err)
+				if held, err := store.ReleaseBrief(ctx, key, "b"); err != nil || !held {
+					t.Fatalf("the holder releases: %v %v", held, err)
 				}
 				if got, err := store.GetBrief(ctx, key); !errors.Is(err, entity.ErrNotFound) {
 					t.Fatalf("failed before %v: %+v %v", failedBefore, got, err)

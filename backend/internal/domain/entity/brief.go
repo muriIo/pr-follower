@@ -181,7 +181,7 @@ type BriefOptout struct {
 
 // Brief activity (ADR-0011: published only on a real change).
 const (
-	EventBriefReady         = "pull_request.brief_ready"   // live hint: a generation ended (params: status)
+	EventBriefReady         = "pull_request.brief_ready"   // live hint: a generation ended (params: status: ready, failed or released)
 	EventBriefStatusChanged = "brief.status_changed"       // the provider state moved (no repository: sent to everyone)
 	EventBriefDisabled      = "repository.briefs_disabled" // timeline; actor: who turned briefs off
 	EventBriefEnabled       = "repository.briefs_enabled"  // timeline; actor: who turned them back on
