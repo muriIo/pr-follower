@@ -1,3 +1,4 @@
+import { BriefGateway } from '../domain/gateways/brief.gateways';
 // Test-only workspace data. Production code starts empty and shows only what the API returns.
 import {
   DiffHunkLine,
@@ -578,3 +579,13 @@ export function createInitialPrDataset(): readonly PullRequestItem[] {
     }),
   ]);
 }
+
+/** A brief gateway for specs that render the drawer or a readiness face: no AI provider configured. */
+export const OFF_BRIEF_GATEWAY: BriefGateway = {
+  fetchStatus: async () => ({ state: 'off', provider: '', model: '', host: '', checkedAt: '', problems: [] }),
+  fetchBrief: async () => ({ enabled: false, repositoryDisabled: false, disabledBy: '', brief: null }),
+  generateBrief: async () => ({ enabled: false, repositoryDisabled: false, disabledBy: '', brief: null }),
+  fetchRepositorySetting: async () => ({ available: false, enabled: true, disabledBy: '' }),
+  setRepositoryEnabled: async () => undefined,
+  cancelOperation: async () => undefined,
+};

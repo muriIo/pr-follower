@@ -17,6 +17,13 @@ export type ActionErrorCode =
   | 'github_unavailable'
   | 'canceled'
   | 'internal'
+  | 'brief_off'
+  | 'brief_misconfigured'
+  | 'brief_key_refused'
+  | 'brief_model_not_found'
+  | 'brief_provider_unavailable'
+  | 'brief_daily_limit'
+  | 'brief_repository_disabled'
   | 'unknown';
 
 const KNOWN_CODES: readonly string[] = [
@@ -37,6 +44,13 @@ const KNOWN_CODES: readonly string[] = [
   'github_unavailable',
   'canceled',
   'internal',
+  'brief_off',
+  'brief_misconfigured',
+  'brief_key_refused',
+  'brief_model_not_found',
+  'brief_provider_unavailable',
+  'brief_daily_limit',
+  'brief_repository_disabled',
 ];
 
 export function toActionErrorCode(code: unknown): ActionErrorCode {

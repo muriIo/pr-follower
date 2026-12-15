@@ -794,6 +794,22 @@ describe('workspace-api.mapper', () => {
       expect(normal.liveOnly).toBeUndefined();
     });
 
+    it('keeps brief events out of the timeline without reloading the workspace', () => {
+      for (const type of ['pull_request.brief_ready', 'brief.status_changed']) {
+        const item = mapActivityEventToTimelineItem({ id: type, type, repository_name: 'acme/web', occurred_at: at });
+        expect(item).toMatchObject({ liveOnly: true, type });
+        expect(item.refreshWorkspace).toBeUndefined();
+      }
+    });
+
+    it('phrases a repository’s AI briefs switch with who flipped it', () => {
+      const off = mapActivityEventToTimelineItem({ id: 'o', type: 'repository.briefs_disabled', repository_name: 'acme/web', actor_login: 'ana', occurred_at: at });
+      const on = mapActivityEventToTimelineItem({ id: 'n', type: 'repository.briefs_enabled', repository_name: 'acme/web', actor_login: 'ana', occurred_at: at });
+      expect(off.text).toEqual({ key: 'timeline.event.repository.briefs_disabled', params: expect.objectContaining({ repo: 'acme/web', actor: '@ana' }) });
+      expect(on.text).toMatchObject({ key: 'timeline.event.repository.briefs_enabled' });
+      expect(off.liveOnly).toBeUndefined();
+    });
+
     it('does not list live-only events when the timeline loads from the snapshot', () => {
       const dataset = mapApiWorkspaceResponseToDataset({
         snapshot: { seats: [seat()] },

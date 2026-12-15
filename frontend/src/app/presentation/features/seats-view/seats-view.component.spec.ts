@@ -1,3 +1,4 @@
+import { BRIEF_GATEWAY } from '../../../domain/gateways/brief.gateways';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { READINESS_GATEWAY } from '../../../domain/gateways/readiness.gateways';
@@ -7,7 +8,7 @@ import {
   TRANSLATION_GATEWAY,
 } from '../../../domain/gateways/workspace.gateways';
 import { SeatsViewComponent } from './seats-view.component';
-import { loadWorkspaceFixture } from '../../../testing/workspace-fixtures';
+import { loadWorkspaceFixture, OFF_BRIEF_GATEWAY } from '../../../testing/workspace-fixtures';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 
 describe('SeatsViewComponent', () => {
@@ -15,6 +16,7 @@ describe('SeatsViewComponent', () => {
     TestBed.configureTestingModule({
       imports: [SeatsViewComponent],
       providers: [
+        { provide: BRIEF_GATEWAY, useValue: OFF_BRIEF_GATEWAY },
         {
           provide: PULL_REQUEST_GATEWAY,
           useValue: {
@@ -70,6 +72,7 @@ describe('SeatsViewComponent readiness face', () => {
     TestBed.configureTestingModule({
       imports: [SeatsViewComponent],
       providers: [
+        { provide: BRIEF_GATEWAY, useValue: OFF_BRIEF_GATEWAY },
         { provide: PULL_REQUEST_GATEWAY, useValue: { fetchWorkspace: async () => null, cancelServerOperation: async () => undefined } },
         { provide: TRANSLATION_GATEWAY, useValue: { loadDictionary: async () => ({}) } },
         { provide: READINESS_GATEWAY, useValue: { fetchReadiness, dismissItem: vi.fn(), restoreItem: vi.fn(), requestCheck: vi.fn() } },

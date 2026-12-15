@@ -227,6 +227,33 @@ describe('WorkspaceStore live session lifecycle (ADR-0010)', () => {
   });
 });
 
+describe('WorkspaceStore live event hint', () => {
+  it('passes each live event’s type and PR on, numbered, without listing live-only ones', () => {
+    const { prGateway } = createFakeGateways();
+    let emit: ((evt: Omit<TimelineEventItem, 'key' | 't'>) => void) | null = null;
+    const connect = vi.fn((onEvent: (evt: Omit<TimelineEventItem, 'key' | 't'>) => void) => {
+      emit = onEvent;
+      return () => undefined;
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        ActionCancellationManager,
+        WorkspaceStore,
+        { provide: PULL_REQUEST_GATEWAY, useValue: prGateway },
+        { provide: LIVE_EVENT_GATEWAY, useValue: { connect } },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    store.startLiveSession();
+    const before = store.events().length;
+    emit!({ kind: 'info', text: '', repo: 'acme/web', pr: 7, type: 'pull_request.brief_ready', liveOnly: true });
+    expect(store.liveEvent()).toEqual({ type: 'pull_request.brief_ready', pr: 7, seq: 1 });
+    emit!({ kind: 'info', text: '', repo: 'acme/web', pr: 7, type: 'pull_request.brief_ready', liveOnly: true });
+    expect(store.liveEvent()?.seq).toBe(2);
+    expect(store.events().length).toBe(before);
+  });
+});
+
 describe('WorkspaceStore repository access (ADR-0010)', () => {
   it('flags seats the GitHub App no longer reaches and reloads when access changes live', async () => {
     const { prGateway } = createFakeGateways();

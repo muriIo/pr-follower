@@ -5,6 +5,7 @@ import { toActionErrorCode } from '../../../../domain/models/action-error.models
 import { LocaleStore } from '../../../../application/stores/locale.store';
 import { ReadinessItemKey, ReadinessItemView, ReadinessState } from '../../../../domain/models/readiness.models';
 import { NoticeBarComponent } from '../../../common/notice-bar/notice-bar.component';
+import { BriefSwitchComponent } from './brief-switch.component';
 import { TranslatePipe } from '../../../../infrastructure/i18n/json-translation.gateway';
 
 /**
@@ -18,7 +19,7 @@ const CHECK_FAILURES: ReadonlySet<string> = new Set(['rate_limited', 'forbidden'
 @Component({
   selector: 'app-readiness-face',
   standalone: true,
-  imports: [TranslatePipe, NgTemplateOutlet, NoticeBarComponent],
+  imports: [TranslatePipe, NgTemplateOutlet, NoticeBarComponent, BriefSwitchComponent],
   templateUrl: './readiness-face.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

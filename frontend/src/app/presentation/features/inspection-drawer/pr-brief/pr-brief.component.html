@@ -1,0 +1,58 @@
+@if (visible()) {
+  <section class="pf-drawer-sec pf-brief">
+    <div class="pf-brief-head">
+      <h3 class="pf-section">{{ 'brief.title' | t }}</h3>
+      @if (brief()?.status === 'ready') {
+        <span class="pf-tag pf-brief-ai">{{ 'brief.aiLabel' | t }}</span>
+      }
+    </div>
+
+    @if (unavailable(); as reason) {
+      <div class="pf-notice pf-brief-unavailable" role="status">
+        <span class="pf-notice-text"><strong>{{ 'brief.unavailable' | t }}.</strong> {{ reason }}</span>
+      </div>
+    } @else if (repositoryDisabled(); as reason) {
+      <p class="pf-empty-note" data-repository-disabled>{{ reason }}</p>
+    }
+
+    @switch (state()?.status) {
+      @case ('loading') {
+        <div class="pf-bot-skels" aria-busy="true"></div>
+      }
+      @case ('generating') {
+        <div class="pf-brief-generating">
+          <div class="pf-bot-skels" aria-busy="true" [attr.aria-label]="'brief.generating' | t">
+            @for (i of skeleton; track i) {
+              <span class="pf-bot-skel"></span>
+            }
+          </div>
+          <button type="button" class="pf-btn pf-btn-sm" (click)="store.cancel()">{{ 'brief.cancel' | t }}</button>
+        </div>
+      }
+      @default {
+        @if (errorReason(); as reason) {
+          <div class="pf-notice" role="alert">
+            <span class="pf-notice-text">{{ 'brief.failed' | t }} {{ reason }}</span>
+            @if (canGenerate()) {
+              <button type="button" class="pf-btn pf-btn-sm" (click)="store.retry()">{{ 'brief.retry' | t }}</button>
+            }
+          </div>
+        }
+        @if (brief(); as b) {
+          @if (b.status === 'ready') {
+            <app-brief-groups [body]="b.body" />
+            <app-brief-footer [brief]="b" [canGenerate]="canGenerate()" (regenerate)="store.generate(true)" />
+          }
+        } @else if (canGenerate() && !errorReason()) {
+          @if (provider(); as p) {
+            <p class="pf-brief-sends">{{ 'brief.sends' | t: { provider: p.provider, model: p.model, host: p.host } }}</p>
+          }
+          <div class="pf-brief-actions">
+            <button type="button" class="pf-btn pf-btn-primary pf-btn-sm" (click)="store.generate(false)">{{ 'brief.generate' | t }}</button>
+            <a class="pf-link" data-provider-request [href]="providerRequestUrl" target="_blank" rel="noopener noreferrer">{{ 'brief.requestProvider' | t }}</a>
+          </div>
+        }
+      }
+    }
+  </section>
+}

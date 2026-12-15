@@ -60,6 +60,13 @@ function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** What the live stream just delivered, for stores that react to it. */
+export interface LiveEventHint {
+  readonly type: string;
+  readonly pr?: number;
+  readonly seq: number;
+}
+
 /** A moment as the clock time the user reads it. */
 /** A time of day in the user's locale (hh:mm), e.g. when a rate limit lifts. */
 export function formatClock(iso: string): string {
@@ -402,6 +409,11 @@ export class WorkspaceStore {
   readonly silencedMap = signal<Record<number, I18nText>>({});
   readonly ciOverrides = signal<Record<number, { ci: CiState; ciText: I18nText }>>({});
   readonly events = signal<readonly TimelineEventItem[]>([]);
+  /**
+   * The newest live event's type and PR, for stores that react to the stream (the brief store reads
+   * `pull_request.brief_ready` and `brief.status_changed`). `seq` tells two equal events apart.
+   */
+  readonly liveEvent = signal<LiveEventHint | null>(null);
   readonly unreadEvents = signal(0);
   readonly pausedTimeline = signal(false);
   readonly freshRepo = signal<string | null>(null);
@@ -452,6 +464,9 @@ export class WorkspaceStore {
           if (evt.id) {
             const id = evt.id;
             this.liveEventIds.update((ids) => new Set(ids).add(id));
+          }
+          if (evt.type) {
+            this.liveEvent.set({ type: evt.type, pr: evt.pr, seq: (this.liveEvent()?.seq ?? 0) + 1 });
           }
           // Readiness status and updates only refresh the workspace: they are not history.
           if (!evt.liveOnly && !this.pausedTimeline()) {

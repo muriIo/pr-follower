@@ -361,7 +361,15 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
 }
 
 /** Activity that feeds the live stream only: it refreshes the workspace but is not a timeline entry. */
-const LIVE_ONLY_TYPES: ReadonlySet<string> = new Set(['repository.readiness_status', 'repository.readiness_updated']);
+const LIVE_ONLY_TYPES: ReadonlySet<string> = new Set([
+  'repository.readiness_status',
+  'repository.readiness_updated',
+  'pull_request.brief_ready',
+  'brief.status_changed',
+]);
+
+/** Live-only events that change nothing the workspace shows: the brief store reads them itself. */
+const NO_REFRESH_TYPES: ReadonlySet<string> = new Set(['pull_request.brief_ready', 'brief.status_changed']);
 
 /**
  * The checklist items a timeline sentence exists for (`timeline.event.<type>.<item>`). A Record
@@ -400,8 +408,8 @@ export function mapActivityEventToTimelineItem(
     // The PR the activity is about, by id (numbers repeat across repositories).
     pr: ev.pull_request_id || undefined,
     fresh: true,
-    // Every server activity changes what the workspace shows (a new PR, a commit, lost access).
-    refreshWorkspace: true,
+    // Server activity changes what the workspace shows (a new PR, a commit, lost access); a brief does not.
+    ...(NO_REFRESH_TYPES.has(ev.type) ? {} : { refreshWorkspace: true }),
     ...(LIVE_ONLY_TYPES.has(ev.type) ? { liveOnly: true } : {}),
   };
 }

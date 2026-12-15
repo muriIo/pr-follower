@@ -1,3 +1,4 @@
+import { BRIEF_GATEWAY } from '../../../domain/gateways/brief.gateways';
 import { TestBed } from '@angular/core/testing';
 import { BOT_FINDINGS_GATEWAY } from '../../../domain/gateways/bot-findings.gateways';
 import { describe, expect, it } from 'vitest';
@@ -8,13 +9,14 @@ import {
 } from '../../../domain/gateways/workspace.gateways';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 import { InspectionDrawerComponent } from './inspection-drawer.component';
-import { loadWorkspaceFixture } from '../../../testing/workspace-fixtures';
+import { loadWorkspaceFixture, OFF_BRIEF_GATEWAY } from '../../../testing/workspace-fixtures';
 
 describe('InspectionDrawerComponent', () => {
   it('renders docked PR inspection drawer with diff viewer and closes when close button is clicked', () => {
     TestBed.configureTestingModule({
       imports: [InspectionDrawerComponent],
       providers: [
+        { provide: BRIEF_GATEWAY, useValue: OFF_BRIEF_GATEWAY },
         WorkspaceStore,
         { provide: BOT_FINDINGS_GATEWAY, useValue: { fetchBotFindings: async () => ({ enabled: false, findings: [], threadsTotal: 0, truncated: false }) } },
         {
@@ -66,6 +68,7 @@ describe('InspectionDrawerComponent', () => {
     TestBed.configureTestingModule({
       imports: [InspectionDrawerComponent],
       providers: [
+        { provide: BRIEF_GATEWAY, useValue: OFF_BRIEF_GATEWAY },
         WorkspaceStore,
         { provide: BOT_FINDINGS_GATEWAY, useValue: { fetchBotFindings: async () => ({ enabled: false, findings: [], threadsTotal: 0, truncated: false }) } },
         {

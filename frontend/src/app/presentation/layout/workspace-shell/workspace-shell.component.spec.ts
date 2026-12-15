@@ -1,3 +1,4 @@
+import { BRIEF_GATEWAY } from '../../../domain/gateways/brief.gateways';
 import { TestBed } from '@angular/core/testing';
 import { BOT_FINDINGS_GATEWAY } from '../../../domain/gateways/bot-findings.gateways';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,7 @@ import {
 import { AuthenticatedUser, buildAuthenticatedUser } from '../../../domain/models/workspace.models';
 import { AuthStore } from '../../../application/stores/auth.store';
 import { WorkspaceShellComponent } from './workspace-shell.component';
-import { loadWorkspaceFixture } from '../../../testing/workspace-fixtures';
+import { loadWorkspaceFixture, OFF_BRIEF_GATEWAY } from '../../../testing/workspace-fixtures';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 
 describe('WorkspaceShellComponent', () => {
@@ -20,6 +21,7 @@ describe('WorkspaceShellComponent', () => {
     TestBed.configureTestingModule({
       imports: [WorkspaceShellComponent],
       providers: [
+        { provide: BRIEF_GATEWAY, useValue: OFF_BRIEF_GATEWAY },
         AuthStore,
         { provide: BOT_FINDINGS_GATEWAY, useValue: { fetchBotFindings: async () => ({ enabled: false, findings: [], threadsTotal: 0, truncated: false }) } },
         {

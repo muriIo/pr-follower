@@ -10,6 +10,7 @@ import { ChecksPanelComponent } from './checks-panel/checks-panel.component';
 import { ReviewListComponent } from './review-list/review-list.component';
 import { ActionNotesComponent } from './action-notes/action-notes.component';
 import { BotFindingsComponent } from './bot-findings/bot-findings.component';
+import { PrBriefComponent } from './pr-brief/pr-brief.component';
 
 @Component({
   selector: 'app-inspection-drawer',
@@ -22,6 +23,7 @@ import { BotFindingsComponent } from './bot-findings/bot-findings.component';
     DependabotImpactComponent,
     ReviewListComponent,
     BotFindingsComponent,
+    PrBriefComponent,
     ChecksPanelComponent,
     ActionNotesComponent,
     TranslatePipe,
