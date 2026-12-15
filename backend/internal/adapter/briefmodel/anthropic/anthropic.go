@@ -14,6 +14,7 @@ import (
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
+	"github.com/murilo/pr-follower/backend/internal/adapter/briefmodel"
 	"github.com/murilo/pr-follower/backend/internal/domain/entity"
 	"github.com/murilo/pr-follower/backend/internal/domain/port"
 	"github.com/murilo/pr-follower/backend/internal/infrastructure/resilience"
@@ -64,9 +65,7 @@ func New(cfg Config) *Model {
 		option.WithBaseURL(strings.TrimRight(base, "/") + "/"),
 		option.WithMaxRetries(0),
 		option.WithRequestTimeout(requestTimeout),
-	}
-	if cfg.HTTPClient != nil {
-		opts = append(opts, option.WithHTTPClient(cfg.HTTPClient))
+		option.WithHTTPClient(briefmodel.Client(cfg.HTTPClient)),
 	}
 	return &Model{client: sdk.NewClient(opts...), model: cfg.Model, cfg: cfg}
 }

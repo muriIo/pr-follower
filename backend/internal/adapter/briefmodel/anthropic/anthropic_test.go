@@ -171,6 +171,25 @@ func TestBrief_RateLimitedPastRetriesSaysWhen(t *testing.T) {
 	}
 }
 
+// A redirect would carry the code, and maybe the key, to a host the operator did not choose (ADR-0018).
+func TestBrief_NeverFollowsARedirect(t *testing.T) {
+	t.Parallel()
+	var leaked atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { leaked.Add(1) }))
+	defer elsewhere.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL, http.StatusTemporaryRedirect)
+	}))
+	defer server.Close()
+	_, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	if probeErr := newModel(server).Probe(context.Background()); !errors.Is(err, entity.ErrBriefProviderUnavailable) || !errors.Is(probeErr, entity.ErrBriefProviderUnavailable) {
+		t.Errorf("Brief: %v, Probe: %v", err, probeErr)
+	}
+	if leaked.Load() != 0 {
+		t.Fatalf("%d requests reached the other host", leaked.Load())
+	}
+}
+
 func TestBrief_MapsFailures(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

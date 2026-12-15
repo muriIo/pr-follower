@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/murilo/pr-follower/backend/internal/adapter/briefmodel"
 	"github.com/murilo/pr-follower/backend/internal/domain/entity"
 	"github.com/murilo/pr-follower/backend/internal/domain/port"
 	"github.com/murilo/pr-follower/backend/internal/infrastructure/resilience"
@@ -61,7 +62,7 @@ func New(cfg Config) *Model {
 	if client == nil {
 		client = &http.Client{Timeout: requestTimeout}
 	}
-	return &Model{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), http: client}
+	return &Model{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), http: briefmodel.Client(client)}
 }
 
 // Probe lists the served models (GET /models) and looks for the configured one: it spends no tokens
