@@ -1,7 +1,7 @@
 import { BRIEF_GATEWAY } from '../../../domain/gateways/brief.gateways';
 import { TestBed } from '@angular/core/testing';
 import { BOT_FINDINGS_GATEWAY } from '../../../domain/gateways/bot-findings.gateways';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   LIVE_EVENT_GATEWAY,
   PULL_REQUEST_GATEWAY,
@@ -10,6 +10,8 @@ import {
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 import { InspectionDrawerComponent } from './inspection-drawer.component';
 import { loadWorkspaceFixture, OFF_BRIEF_GATEWAY } from '../../../testing/workspace-fixtures';
+// @ts-expect-error: the Angular builder reads the file as text; TypeScript has no type for it.
+import globalStyles from '../../../../styles.css' with { loader: 'text' };
 
 describe('InspectionDrawerComponent', () => {
   it('renders docked PR inspection drawer with diff viewer and closes when close button is clicked', () => {
@@ -137,5 +139,44 @@ describe('InspectionDrawerComponent', () => {
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     expect(store.drawerWidth()).toBe(560);
+  });
+
+  it('leaves no gap where a section has nothing to show', async () => {
+    TestBed.configureTestingModule({
+      imports: [InspectionDrawerComponent],
+      providers: [
+        { provide: BRIEF_GATEWAY, useValue: OFF_BRIEF_GATEWAY },
+        WorkspaceStore,
+        { provide: BOT_FINDINGS_GATEWAY, useValue: { fetchBotFindings: async () => ({ enabled: false, findings: [], threadsTotal: 0, truncated: false }) } },
+        { provide: PULL_REQUEST_GATEWAY, useValue: { fetchWorkspace: async () => null } },
+        { provide: LIVE_EVENT_GATEWAY, useValue: { connect: () => () => undefined } },
+        { provide: TRANSLATION_GATEWAY, useValue: { loadDictionary: async () => ({}) } },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    loadWorkspaceFixture(store);
+    store.openPr(142);
+    const fixture = TestBed.createComponent(InspectionDrawerComponent);
+    fixture.componentRef.setInput('drawer', store.drawer()!);
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.pf-bots')).toBeNull(); // the module answered that it is off
+    });
+
+    const style = document.createElement('style');
+    style.textContent = globalStyles as string;
+    document.head.append(style);
+    document.body.append(fixture.nativeElement);
+    try {
+      // The body and the footer are flex columns with a gap: an empty host that keeps a box doubles it.
+      const el = fixture.nativeElement as HTMLElement;
+      const empty = [...el.querySelectorAll('.pf-drawer-body > *, .pf-drawer-foot > *')].filter((child) => child.childElementCount === 0 && !child.textContent?.trim());
+      expect(empty.map((host) => host.localName)).toEqual(expect.arrayContaining(['app-pr-brief', 'app-bot-findings', 'app-cancellable-action']));
+      const boxed = empty.filter((host) => getComputedStyle(host).display !== 'contents').map((host) => host.localName);
+      expect(boxed).toEqual([]);
+    } finally {
+      style.remove();
+    }
   });
 });
