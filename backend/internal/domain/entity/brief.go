@@ -40,7 +40,7 @@ func (e *BriefRetryError) Error() string {
 
 func (e *BriefRetryError) Is(target error) bool { return target == ErrBriefProviderUnavailable }
 
-// BriefProvider names an AI provider adapter. Anthropic and OpenAI-compatible ship today.
+// BriefProvider names an AI provider adapter. Gemini does not ship yet.
 type BriefProvider string
 
 const (

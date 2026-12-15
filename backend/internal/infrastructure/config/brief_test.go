@@ -46,6 +46,12 @@ func TestCheckBriefSettings_ReportsEveryProblemAtOnce(t *testing.T) {
 		{"self-hosted openai-compatible server needs no key", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_MODEL": "llama3.3", "BRIEF_BASE_URL": "http://localhost:11434/v1"}, []string{}, "unchecked"},
 		{"a public openai-compatible server needs a key", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_MODEL": "m", "BRIEF_BASE_URL": "https://llm.example.com/v1"}, []string{"key_missing"}, "misconfigured"},
 		{"an anthropic key on openai is only a warning", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_API_KEY": "sk-ant-x", "BRIEF_MODEL": "m", "BRIEF_BASE_URL": "https://gw.example.com/v1"}, []string{"key_other_provider"}, "unchecked"},
+		{"valid opencode", map[string]string{"BRIEF_PROVIDER": "opencode", "BRIEF_API_KEY": "oc_sk_x", "BRIEF_MODEL": "kimi-k3"}, []string{}, "unchecked"},
+		{"an older opencode key looks like openai's", map[string]string{"BRIEF_PROVIDER": "opencode", "BRIEF_API_KEY": "sk-x", "BRIEF_MODEL": "kimi-k3"}, []string{}, "unchecked"},
+		{"opencode needs a model and a key", map[string]string{"BRIEF_PROVIDER": "opencode"}, []string{"model_missing", "key_missing"}, "misconfigured"},
+		{"opencode has one address", map[string]string{"BRIEF_PROVIDER": "opencode", "BRIEF_API_KEY": "oc_sk_x", "BRIEF_MODEL": "kimi-k3", "BRIEF_BASE_URL": "https://gw.example.com/v1"}, []string{"base_url_not_used"}, "misconfigured"},
+		{"an anthropic key on opencode is only a warning", map[string]string{"BRIEF_PROVIDER": "opencode", "BRIEF_API_KEY": "sk-ant-x", "BRIEF_MODEL": "kimi-k3"}, []string{"key_other_provider"}, "unchecked"},
+		{"an opencode key on openai is only a warning", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_API_KEY": "oc_sk_x", "BRIEF_MODEL": "m", "BRIEF_BASE_URL": "https://gw.example.com/v1"}, []string{"key_other_provider"}, "unchecked"},
 		{"everything wrong", map[string]string{"BRIEF_PROVIDER": "claude", "BRIEF_BASE_URL": "http://api.example.com", "BRIEF_MAX_INPUT_BYTES": "x"}, []string{"provider_unknown", "key_missing", "base_url_insecure", "max_input_invalid"}, "misconfigured"},
 	}
 	for _, c := range cases {

@@ -41,11 +41,13 @@ var briefProviders = []struct {
 	built       bool
 	// needsBaseURL: the provider has no single API host (an OpenAI-compatible server is anywhere).
 	needsBaseURL bool
+	// oneAddress: the provider is a single service, so a base URL is a mistake, not a gateway.
+	oneAddress bool
 }{
-	{"anthropic", "claude-sonnet-5-5", true, false},
-	{"openai", "", true, true},
-	{"opencode", "", false, false},
-	{"gemini", "", false, false},
+	{name: "anthropic", model: "claude-sonnet-5-5", built: true},
+	{name: "openai", built: true, needsBaseURL: true},
+	{name: "opencode", built: true, oneAddress: true},
+	{name: "gemini"},
 }
 
 const (
@@ -82,20 +84,20 @@ func CheckBriefSettings(getenv func(string) string) BriefSettings {
 		return s
 	}
 
-	known := false
+	known, oneAddress := false, false
 	for _, p := range briefProviders {
 		if p.name != s.Provider {
 			continue
 		}
-		known = true
+		known, oneAddress = true, p.oneAddress
 		if !p.built {
-			add("provider_not_available", "BRIEF_PROVIDER", "BRIEF_PROVIDER %q is planned but not in this version: use anthropic or openai, or upgrade to a version that ships it", s.Provider)
+			add("provider_not_available", "BRIEF_PROVIDER", "BRIEF_PROVIDER %q is planned but not in this version: use anthropic, openai or opencode, or upgrade to a version that ships it", s.Provider)
 		}
 		if s.Model == "" {
 			s.Model = p.model
 		}
 		if p.built && s.Model == "" {
-			add("model_missing", "BRIEF_MODEL", "BRIEF_PROVIDER is %q but BRIEF_MODEL is empty: name the model the server serves (as GET /models lists it)", s.Provider)
+			add("model_missing", "BRIEF_MODEL", "BRIEF_PROVIDER is %q but BRIEF_MODEL is empty: name a model the provider serves (an id from its model list)", s.Provider)
 		}
 		if p.needsBaseURL && s.BaseURL == "" {
 			add("base_url_missing", "BRIEF_BASE_URL", "BRIEF_PROVIDER is %q but BRIEF_BASE_URL is empty: set the API root the server documents, /v1 included, like http://localhost:11434/v1", s.Provider)
@@ -111,7 +113,10 @@ func CheckBriefSettings(getenv func(string) string) BriefSettings {
 	if s.APIKey == "" && !(s.Provider == "openai" && selfHosted(s.BaseURL)) {
 		add("key_missing", "BRIEF_API_KEY", "BRIEF_PROVIDER is %q but BRIEF_API_KEY is empty: set the provider's API key", s.Provider)
 	}
-	if s.BaseURL != "" {
+	switch {
+	case s.BaseURL != "" && oneAddress:
+		add("base_url_not_used", "BRIEF_BASE_URL", "BRIEF_PROVIDER %q has one address, so BRIEF_BASE_URL has no use: remove it, or set BRIEF_PROVIDER=openai to go through an OpenAI-compatible gateway", s.Provider)
+	case s.BaseURL != "":
 		checkBriefBaseURL(s.BaseURL, add)
 	}
 	s.DailyLimitPerUser = briefNumber(get("BRIEF_DAILY_LIMIT_PER_USER"), defaultBriefDailyLimit, 1, maxBriefDailyLimit,
@@ -120,7 +125,7 @@ func CheckBriefSettings(getenv func(string) string) BriefSettings {
 		"max_input_invalid", "BRIEF_MAX_INPUT_BYTES", add)
 
 	if known && s.APIKey != "" {
-		if other := keyOwner(s.APIKey); other != "" && other != s.Provider {
+		if other := keyOwner(s.APIKey); other != "" && other != s.Provider && !(other == "openai" && s.Provider == "opencode") { // OpenCode issues sk- keys too
 			s.Problems = append(s.Problems, BriefConfigProblem{
 				Code: "key_other_provider", Variable: "BRIEF_API_KEY", Warning: true,
 				Message: fmt.Sprintf("BRIEF_API_KEY looks like a %s key but BRIEF_PROVIDER is %q: fine through a gateway, otherwise check the key", other, s.Provider),
@@ -174,6 +179,8 @@ func keyOwner(key string) string {
 		return "anthropic"
 	case strings.HasPrefix(key, "AIza"):
 		return "gemini"
+	case strings.HasPrefix(key, "oc_"):
+		return "opencode"
 	case strings.HasPrefix(key, "sk-"):
 		return "openai"
 	}

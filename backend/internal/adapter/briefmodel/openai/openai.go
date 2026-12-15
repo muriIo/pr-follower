@@ -36,11 +36,14 @@ const maxBody = 8 << 20
 // Config is the operator's setting. APIKey is a secret: it is sent only to BaseURL and never logged.
 // BaseURL is the API root the server documents, "/v1" included (https://api.openai.com/v1).
 type Config struct {
-	APIKey     string
-	Model      string
-	BaseURL    string
-	HTTPClient *http.Client
-	Backoff    resilience.BackoffConfig
+	APIKey  string
+	Model   string
+	BaseURL string
+	// ReasoningTokens is added to the answer's limit, for models that think before they answer
+	// (0: the limit as the prompt sets it, which a server with a small context window needs).
+	ReasoningTokens int
+	HTTPClient      *http.Client
+	Backoff         resilience.BackoffConfig
 }
 
 // Model is the port.BriefModel for an OpenAI-compatible API.
@@ -64,27 +67,32 @@ func New(cfg Config) *Model {
 // Probe lists the served models (GET /models) and looks for the configured one: it spends no tokens
 // and proves the API answers, the key is accepted and the model is served. A GET, so it is retried.
 func (m *Model) Probe(ctx context.Context) error {
-	_, err := resilience.Retry(ctx, m.cfg.Backoff, func(reqCtx context.Context) (struct{}, error) {
-		body, err := m.call(reqCtx, http.MethodGet, "/models", nil, true)
-		if err != nil {
-			return struct{}{}, err
+	body, err := m.Get(ctx, m.base+"/models")
+	if err != nil {
+		return err
+	}
+	var list struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		return fmt.Errorf("%w: %s did not answer with a model list", entity.ErrBriefProviderUnavailable, m.host())
+	}
+	for _, model := range list.Data {
+		if model.ID == m.cfg.Model {
+			return nil
 		}
-		var list struct {
-			Data []struct {
-				ID string `json:"id"`
-			} `json:"data"`
-		}
-		if err := json.Unmarshal(body, &list); err != nil {
-			return struct{}{}, resilience.Permanent(fmt.Errorf("%w: %s did not answer with a model list", entity.ErrBriefProviderUnavailable, m.host()))
-		}
-		for _, model := range list.Data {
-			if model.ID == m.cfg.Model {
-				return struct{}{}, nil
-			}
-		}
-		return struct{}{}, resilience.Permanent(fmt.Errorf("%w: %s does not serve %q", entity.ErrBriefModelNotFound, m.host(), m.cfg.Model))
+	}
+	return fmt.Errorf("%w: %s does not serve %q", entity.ErrBriefModelNotFound, m.host(), m.cfg.Model)
+}
+
+// Get is one authenticated read, retried, with its failures as entity.ErrBrief* kinds. Exported for
+// the adapters built on this one; it sends the key, so url must be the same provider's.
+func (m *Model) Get(ctx context.Context, url string) ([]byte, error) {
+	return resilience.Retry(ctx, m.cfg.Backoff, func(reqCtx context.Context) ([]byte, error) {
+		return m.call(reqCtx, http.MethodGet, url, nil, true)
 	})
-	return err
 }
 
 // chatRequest has no tools and no streaming: the model can only answer text, in one piece.
@@ -121,13 +129,13 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 			{Role: "system", Content: prompt.System},
 			{Role: "user", Content: prompt.User},
 		},
-		MaxCompletionTokens: prompt.MaxOutputTokens,
+		MaxCompletionTokens: prompt.MaxOutputTokens + m.cfg.ReasoningTokens,
 	})
 	if err != nil {
 		return entity.BriefText{}, fmt.Errorf("%w: encode the request: %w", entity.ErrBriefProviderUnavailable, err)
 	}
 	body, err := resilience.RetryNonIdempotent(ctx, m.cfg.Backoff, func(reqCtx context.Context) ([]byte, error) {
-		return m.call(reqCtx, http.MethodPost, "/chat/completions", payload, false)
+		return m.call(reqCtx, http.MethodPost, m.base+"/chat/completions", payload, false)
 	})
 	if err != nil {
 		return entity.BriefText{}, err
@@ -159,12 +167,12 @@ type apiError struct {
 
 // call sends one request and maps any failure to an entity.ErrBrief* kind (ADR-0013 carried to the
 // provider by ADR-0018), marked for resilience: retryable (idempotent), retry-after, or permanent.
-func (m *Model) call(ctx context.Context, method, path string, payload []byte, idempotent bool) ([]byte, error) {
+func (m *Model) call(ctx context.Context, method, target string, payload []byte, idempotent bool) ([]byte, error) {
 	var reqBody io.Reader
 	if payload != nil {
 		reqBody = bytes.NewReader(payload)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, m.base+path, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, target, reqBody)
 	if err != nil {
 		return nil, resilience.Permanent(fmt.Errorf("%w: build the request to %s", entity.ErrBriefProviderUnavailable, m.host()))
 	}
@@ -205,7 +213,7 @@ func (m *Model) call(ctx context.Context, method, path string, payload []byte, i
 		if method == http.MethodPost && strings.Contains(strings.ToLower(detail), "model") {
 			return nil, resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefModelNotFound, detail))
 		}
-		return nil, resilience.Permanent(fmt.Errorf("%w: %s has no %s route (check BRIEF_BASE_URL)", entity.ErrBriefProviderUnavailable, m.host(), path))
+		return nil, resilience.Permanent(fmt.Errorf("%w: %s has nothing at %s (is the API address right, /v1 included?)", entity.ErrBriefProviderUnavailable, m.host(), req.URL.Path))
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		wait, told := retryAfter(resp.Header)
 		retry := &entity.BriefRetryError{RetryAt: time.Now().Add(wait), Detail: detail}
