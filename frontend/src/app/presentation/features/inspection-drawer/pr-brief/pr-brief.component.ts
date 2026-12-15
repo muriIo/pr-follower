@@ -11,7 +11,6 @@ const PROBLEMS: ReadonlySet<string> = new Set([
   'model_not_found',
   'unreachable',
   'provider_unknown',
-  'provider_not_available',
   'key_missing',
   'model_missing',
   'base_url_missing',

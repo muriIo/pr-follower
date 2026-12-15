@@ -34,20 +34,19 @@ type BriefConfigProblem struct {
 	Warning  bool
 }
 
-// briefProviders are the provider names the configuration knows, with their default model. Built
-// says whether this version ships its adapter. Provider hosts live only in the adapters (ADR-0018).
+// briefProviders are the provider names the configuration knows, with their default model. Provider
+// hosts live only in the adapters (ADR-0018).
 var briefProviders = []struct {
 	name, model string
-	built       bool
 	// needsBaseURL: the provider has no single API host (an OpenAI-compatible server is anywhere).
 	needsBaseURL bool
 	// oneAddress: the provider is a single service, so a base URL is a mistake, not a gateway.
 	oneAddress bool
 }{
-	{name: "anthropic", model: "claude-sonnet-5-5", built: true},
-	{name: "openai", built: true, needsBaseURL: true},
-	{name: "opencode", built: true, oneAddress: true},
-	{name: "gemini"},
+	{name: "anthropic", model: "claude-sonnet-5-5"},
+	{name: "openai", needsBaseURL: true},
+	{name: "opencode", oneAddress: true},
+	{name: "gemini", model: "gemini-3.8-flash"},
 }
 
 const (
@@ -90,13 +89,10 @@ func CheckBriefSettings(getenv func(string) string) BriefSettings {
 			continue
 		}
 		known, oneAddress = true, p.oneAddress
-		if !p.built {
-			add("provider_not_available", "BRIEF_PROVIDER", "BRIEF_PROVIDER %q is planned but not in this version: use anthropic, openai or opencode, or upgrade to a version that ships it", s.Provider)
-		}
 		if s.Model == "" {
 			s.Model = p.model
 		}
-		if p.built && s.Model == "" {
+		if s.Model == "" {
 			add("model_missing", "BRIEF_MODEL", "BRIEF_PROVIDER is %q but BRIEF_MODEL is empty: name a model the provider serves (an id from its model list)", s.Provider)
 		}
 		if p.needsBaseURL && s.BaseURL == "" {

@@ -17,6 +17,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/adapter/analyzer/blastradius"
 	"github.com/murilo/pr-follower/backend/internal/adapter/analyzer/nodejs"
 	anthropicbrief "github.com/murilo/pr-follower/backend/internal/adapter/briefmodel/anthropic"
+	geminibrief "github.com/murilo/pr-follower/backend/internal/adapter/briefmodel/gemini"
 	openaibrief "github.com/murilo/pr-follower/backend/internal/adapter/briefmodel/openai"
 	opencodebrief "github.com/murilo/pr-follower/backend/internal/adapter/briefmodel/opencode"
 	"github.com/murilo/pr-follower/backend/internal/adapter/crypto"
@@ -405,6 +406,10 @@ func newBriefModel(s config.BriefSettings) port.BriefModel {
 		return openaibrief.New(openaibrief.Config{
 			APIKey: s.APIKey, Model: s.Model, BaseURL: s.BaseURL, Backoff: resilience.DefaultBackoffConfig(),
 		})
+	case string(entity.BriefProviderGemini):
+		return geminibrief.New(geminibrief.Config{
+			APIKey: s.APIKey, Model: s.Model, BaseURL: s.BaseURL, Backoff: resilience.DefaultBackoffConfig(),
+		})
 	case string(entity.BriefProviderOpenCode):
 		return opencodebrief.New(opencodebrief.Config{
 			APIKey: s.APIKey, Model: s.Model, Backoff: resilience.DefaultBackoffConfig(),
@@ -421,6 +426,8 @@ func briefHost(s config.BriefSettings) string {
 	switch s.Provider {
 	case string(entity.BriefProviderAnthropic):
 		return anthropicbrief.DefaultHost
+	case string(entity.BriefProviderGemini):
+		return geminibrief.DefaultHost
 	case string(entity.BriefProviderOpenCode):
 		return opencodebrief.DefaultHost
 	}

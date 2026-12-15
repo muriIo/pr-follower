@@ -613,7 +613,6 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   "brief.problem.model_not_found": "O provedor não conhece o modelo configurado: peça para quem opera o painel conferir BRIEF_MODEL.",
   "brief.problem.unreachable": "O provedor não respondeu: peça para quem opera o painel conferir BRIEF_BASE_URL e a rede.",
   "brief.problem.provider_unknown": "BRIEF_PROVIDER tem um provedor que o painel não conhece: peça para quem opera o painel rodar server -check-config.",
-  "brief.problem.provider_not_available": "Esta versão do painel ainda não fala com o provedor escolhido em BRIEF_PROVIDER.",
   "brief.problem.key_missing": "Falta BRIEF_API_KEY: peça para quem opera o painel configurar a chave.",
   "brief.problem.base_url_not_used": "BRIEF_BASE_URL não serve para o provedor escolhido: peça para quem opera o painel remover BRIEF_BASE_URL.",
   "brief.problem.base_url_invalid": "BRIEF_BASE_URL não é um endereço válido: peça para quem opera o painel conferir.",
