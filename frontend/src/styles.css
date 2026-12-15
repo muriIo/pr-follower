@@ -240,14 +240,20 @@ app-seat-card.is-lifted { z-index: 3; }
 .pf-seat-ready { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; border-radius: 6px; color: var(--text-2); font-size: 12px; }
 .pf-seat-ready:hover { color: var(--text); }
 .pf-seat-ready-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf-seat-gear, .pf-seat-turnback { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; border: 1px solid var(--border); border-radius: 50%; color: var(--text-3); }
-.pf-seat-gear:hover, .pf-seat-turnback:hover { color: var(--text); border-color: var(--text-3); }
+.pf-seat-gear, .pf-seat-turnback, .pf-seat-sync { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; border: 1px solid var(--border); border-radius: 50%; color: var(--text-3); }
+.pf-seat-gear:hover, .pf-seat-turnback:hover, .pf-seat-sync:hover { color: var(--text); border-color: var(--text-3); }
 .pf-seat-gear svg { transition: transform .6s cubic-bezier(.34, 1.3, .64, 1); }
 .pf-seat.is-flipped .pf-seat-gear svg { transform: rotate(90deg); }
+app-seat-sync-button { flex: none; display: inline-flex; margin-left: auto; }
+app-seat-sync-button + .pf-seat-gear { margin-left: 0; }
+.pf-seat-sync.is-running { color: var(--focus); cursor: default; }
+.pf-seat-sync.is-running svg { animation: pf-rot 1s linear infinite; }
+.pf-seat-syncing { font-size: 12px; }
+.pf-seat-syncing app-cancellable-action { padding: 0 var(--space-4) var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .pf-seat-back-title { margin: 0; min-width: 0; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
 .pf-seat-back .pf-seat-top { justify-content: flex-start; gap: var(--space-3); padding-bottom: var(--space-3); }
 .pf-seat-name:focus, .pf-seat-back-title:focus { outline: none; }
-.pf-seat-ready:focus-visible, .pf-seat-gear:focus-visible, .pf-seat-turnback:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pf-seat-ready:focus-visible, .pf-seat-gear:focus-visible, .pf-seat-turnback:focus-visible, .pf-seat-sync:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Off screen or in a hidden tab the card jumps to its final state. */
 .pf-seat.is-instant .pf-seat-flip, .pf-seat.is-instant .pf-seat-gear svg { transition: none; }
 /* The progress ring: neutral colours, never red. */
@@ -266,6 +272,7 @@ app-progress-ring { display: inline-flex; flex: none; }
 @keyframes pf-ring-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) {
   .pf-seat-flip, .pf-seat-gear svg { transition: none; }
+  .pf-seat-sync.is-running svg { animation: none; }
   .pf-seat.is-flipped .pf-seat-flip { transform: none; }
   .pf-seat.is-flipped .pf-seat-gear svg { transform: none; }
   .pf-seat.is-flipping, .pf-seat.is-flipping::before, .pf-seat.is-flipping .pf-seat-face::after { animation: none; }

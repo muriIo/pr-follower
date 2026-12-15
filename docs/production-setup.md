@@ -60,7 +60,7 @@ The API also works in the background, in-process:
 | Work | Behaviour |
 |---|---|
 | Dependabot analysis | 2 workers, up to 256 queued, 2 minutes per PR. Only with the GitHub App credentials. |
-| Sync ("Sincronizar") | One background job per user, kept in Postgres (`sync_jobs`) so any replica reports or cancels it. The replica running it records a heartbeat every second; a job silent for 15 s (its replica stopped) is reported as interrupted and can be run again. |
+| Sync ("Sincronizar") | One background job per user, kept in Postgres (`sync_jobs`) so any replica reports or cancels it. The replica running it records a heartbeat every second; a job silent for 15 s (its replica stopped) is reported as interrupted and can be run again. A repository card's own sync button is one plain request for that repository, with no job behind it. |
 | Activity (timeline, live stream) | Stored in Postgres. Replicas wake each other with `LISTEN/NOTIFY`, with a 5 s poll as a safety net. Events older than 7 days are pruned hourly. |
 | Installation tokens | Exchanged with the app's private key, cached, renewed 5 minutes before they expire (they last 1 hour). |
 

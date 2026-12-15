@@ -282,6 +282,20 @@ describe('HttpPullRequestGateway actions are never silent and never repeated', (
     expect(reported).toHaveBeenLastCalledWith('github_token_expired');
   });
 
+  it('syncs one repository in a request of its own, and rejects with why it could not', async () => {
+    const spy = answer(200, { result: { repositories: 1, closed: 1 } });
+    const result = await gateway().syncRepository(7, { operationId: 'op-sync-7' });
+    expect(spy).toHaveBeenCalledWith(
+      '/api/v1/repositories/7/sync',
+      expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ 'X-Operation-ID': 'op-sync-7' }) }),
+    );
+    expect(result).toEqual({ repositories: 1, added: 0, updated: 0, closed: 1, merged: 0, skipped: 0, failed: [] });
+    spy.mockRestore();
+
+    answer(429, { error: 'rate limited', code: 'rate_limited', retry_at: '2026-11-11T12:30:00Z' });
+    await expect(gateway().syncRepository(7)).rejects.toMatchObject({ code: 'rate_limited', retryAt: '2026-11-11T12:30:00Z' });
+  });
+
   it('starts a sync, reads its progress and cancels it, in the client\'s own shape', async () => {
     const running = { state: 'running', total: 10, done: 3, current: 'acme/web' };
     const spy = answer(202, { started: true, status: running });

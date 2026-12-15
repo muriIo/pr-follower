@@ -4,6 +4,7 @@ import {
   AuthenticatedUser,
   ChangedFileItem,
   SseConnectionState,
+  SyncResult,
   SyncStatus,
   TimelineEventItem,
   WorkspaceDataset,
@@ -57,6 +58,8 @@ export interface PullRequestGateway {
   syncStatus?(options?: ActionRequestOptions): Promise<SyncStatus>;
   /** Asks the server to stop the background sync. */
   cancelSync?(): Promise<void>;
+  /** Syncs one followed repository with GitHub and says what it found; rejects with an ActionError. */
+  syncRepository?(repositoryId: number, options?: ActionRequestOptions): Promise<SyncResult>;
   cancelServerOperation(operationId: string): Promise<void>;
   /** A PR's changed files from GitHub, owned files first; rejects when they cannot be read. */
   fetchChangedFiles?(repo: string, number: number, options?: ActionRequestOptions): Promise<readonly ChangedFileItem[]>;

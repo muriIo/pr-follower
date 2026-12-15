@@ -19,6 +19,7 @@ import { InViewDirective } from '../../../common/in-view/in-view.directive';
 import { ProgressRingComponent } from '../../../common/progress-ring/progress-ring.component';
 import { RiskBadgeComponent } from '../../../common/risk-badge/risk-badge.component';
 import { StatusDotComponent } from '../../../common/status-dot/status-dot.component';
+import { SeatSyncButtonComponent } from '../seat-sync-button/seat-sync-button.component';
 
 /** How long the flip lasts; keep in step with the `.6s` of the seat flip rules in styles.css. */
 const FLIP_MS = 600;
@@ -41,6 +42,7 @@ const FLIP_MS = 600;
     RiskBadgeComponent,
     CancellableActionComponent,
     ProgressRingComponent,
+    SeatSyncButtonComponent,
     TranslatePipe,
   ],
   hostDirectives: [InViewDirective],

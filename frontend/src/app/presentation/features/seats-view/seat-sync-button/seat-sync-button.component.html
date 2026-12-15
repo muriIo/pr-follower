@@ -1,0 +1,23 @@
+<button
+  type="button"
+  class="pf-seat-sync"
+  [class.is-running]="running()"
+  [attr.aria-disabled]="running() ? 'true' : null"
+  [attr.aria-label]="'seats.syncRepo' | t"
+  [attr.title]="'seats.syncRepo' | t"
+  (click)="onClick()"
+>
+  <svg
+    viewBox="0 0 24 24"
+    width="14"
+    height="14"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4.5v5h5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 19.5v-5h-5" />
+  </svg>
+</button>
