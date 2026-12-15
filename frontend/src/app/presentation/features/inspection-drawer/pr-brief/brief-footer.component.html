@@ -1,0 +1,20 @@
+<footer class="pf-brief-footer">
+  <div class="pf-brief-marks">
+    @if (brief().stale) {
+      <span class="pf-tag pf-brief-stale" [title]="'brief.staleHint' | t">{{ 'brief.stale' | t }}</span>
+    }
+    @if (brief().trimmed) {
+      <span class="pf-tag" [title]="'brief.trimmedHint' | t">{{ 'brief.trimmed' | t }}</span>
+    }
+  </div>
+  <p class="pf-brief-meta" [title]="madeAtFull()">
+    {{ madeFor() }} ·
+    {{ 'brief.madeWith' | t: { provider: (providerKey() | t), model: model() } }}
+  </p>
+  <div class="pf-brief-actions">
+    @if (canGenerate()) {
+      <button type="button" class="pf-btn pf-btn-sm" (click)="regenerate.emit()">{{ 'brief.regenerate' | t }}</button>
+    }
+    <a class="pf-link" data-provider-request [href]="providerRequestUrl" target="_blank" rel="noopener noreferrer">{{ 'brief.requestProvider' | t }}</a>
+  </div>
+</footer>

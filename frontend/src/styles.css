@@ -146,6 +146,26 @@ a.pf-check-name:hover { text-decoration: underline; }
 .pf-bot-skel:nth-child(3) { width: 72%; }
 @keyframes pf-bot-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .pf-bot-skel { animation: none; } }
+/* "Brief me" (docs/implementation-plan.md §8) */
+.pf-brief-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pf-brief-head .pf-section { margin: 0; }
+.pf-brief-ai { font-size: 11px; color: var(--text-2); }
+.pf-brief-sends, .pf-brief-meta { margin: 6px 0; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.pf-brief-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.pf-brief-generating { display: grid; gap: 8px; justify-items: start; }
+.pf-brief-generating .pf-bot-skels { width: 100%; }
+.pf-brief-summary p { margin: 6px 0; line-height: 1.55; }
+.pf-brief-plain { white-space: pre-wrap; line-height: 1.55; }
+.pf-brief-group h4 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.pf-brief-group ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; line-height: 1.5; }
+.pf-brief-footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+.pf-brief-marks { display: flex; gap: 6px; }
+.pf-brief-stale { color: #FBBF24; }
+.pf-ready-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.pf-ready-settings-title { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.pf-brief-switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.pf-brief-switch input { margin-top: 3px; accent-color: var(--accent, #34D399); }
+.pf-brief-switch-text { display: grid; gap: 2px; }
 .pf-link { color: var(--text-2); font-size: 12px; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
 .pf-link:hover { color: var(--text); text-decoration-color: currentColor; }
 

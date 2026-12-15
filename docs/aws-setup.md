@@ -449,6 +449,8 @@ Optional: to let only members of your GitHub organization sign in, add `{"name":
 
 Optional: review bots' findings in the PR drawer are on by default (one GitHub call per drawer open, with the reader's token). To turn them off, add `{"name": "BOT_REVIEWS_ENABLED", "value": "false"}` to the api's `environment` ([`production-setup.md`](production-setup.md) §13.12).
 
+Optional: AI briefs in the PR drawer ("Brief me") are off by default because they send code to an AI provider. To turn them on, store the key as one more secret (`aws secretsmanager create-secret --name $APP/prod/brief-api-key --secret-string "$BRIEF_API_KEY"`, covered by the `read-secrets` policy above since it is under `$APP/prod/`), add `{"name": "BRIEF_API_KEY", "valueFrom": "<its ARN>"}` to the api's `secrets` and `{"name": "BRIEF_PROVIDER", "value": "anthropic"}` to its `environment`. For an OpenAI-compatible API use `"openai"` and also set `BRIEF_BASE_URL` and `BRIEF_MODEL`; for OpenCode use `"opencode"` and set only `BRIEF_MODEL`; for Gemini use `"gemini"` with a key from a project with billing on. The NAT already gives the task the outbound HTTPS it needs to `api.anthropic.com`, `opencode.ai`, `generativelanguage.googleapis.com` or that host; a server inside the VPC needs a security-group rule from the task instead. Before rolling it out, run the check as a one-off task with the same definition and the command `["server", "-check-config"]` (`aws ecs run-task ... --overrides '{"containerOverrides":[{"name":"api","command":["server","-check-config"]}]}'`); it exits non-zero on any problem ([`production-setup.md`](production-setup.md) §13.13). One more secret adds about $0.40 a month.
+
 Create the cluster, register the definition and start the service:
 
 ```bash

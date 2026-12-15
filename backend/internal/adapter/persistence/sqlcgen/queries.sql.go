@@ -32,6 +32,51 @@ func (q *Queries) AdvancePullRequestGitHubVersion(ctx context.Context, arg Advan
 	return result.RowsAffected()
 }
 
+const changeBriefState = `-- name: ChangeBriefState :execrows
+UPDATE brief_provider_status
+SET state = $1, problems = $2, provider = $3, model = $4,
+    host = $5, key_hint = $6, checked_at = $7,
+    next_check_at = $8, claimed_by = '', claimed_at = NULL
+WHERE config_fingerprint = $9
+  AND state = $10 AND problems = $11
+`
+
+type ChangeBriefStateParams struct {
+	State             string       `json:"state"`
+	Problems          string       `json:"problems"`
+	Provider          string       `json:"provider"`
+	Model             string       `json:"model"`
+	Host              string       `json:"host"`
+	KeyHint           string       `json:"key_hint"`
+	CheckedAt         sql.NullTime `json:"checked_at"`
+	NextCheckAt       time.Time    `json:"next_check_at"`
+	ConfigFingerprint string       `json:"config_fingerprint"`
+	PreviousState     string       `json:"previous_state"`
+	PreviousProblems  string       `json:"previous_problems"`
+}
+
+// Compare-and-set on what the writer last read: of two replicas recording the same move, one
+// changes the row and the other gets zero rows back (and only touches it).
+func (q *Queries) ChangeBriefState(ctx context.Context, arg ChangeBriefStateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, changeBriefState,
+		arg.State,
+		arg.Problems,
+		arg.Provider,
+		arg.Model,
+		arg.Host,
+		arg.KeyHint,
+		arg.CheckedAt,
+		arg.NextCheckAt,
+		arg.ConfigFingerprint,
+		arg.PreviousState,
+		arg.PreviousProblems,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const changeReadinessItemState = `-- name: ChangeReadinessItemState :execrows
 UPDATE repository_readiness
 SET state = $1, evidence_path = $2, updated_at = $3
@@ -57,6 +102,33 @@ func (q *Queries) ChangeReadinessItemState(ctx context.Context, arg ChangeReadin
 		arg.RepositoryID,
 		arg.ItemKey,
 		arg.PreviousState,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const claimBriefProbe = `-- name: ClaimBriefProbe :execrows
+UPDATE brief_provider_status SET claimed_by = $1, claimed_at = $2
+WHERE config_fingerprint = $3 AND next_check_at <= $2
+  AND (claimed_at IS NULL OR claimed_at < $4)
+`
+
+type ClaimBriefProbeParams struct {
+	ClaimedBy         string       `json:"claimed_by"`
+	Now               sql.NullTime `json:"now"`
+	ConfigFingerprint string       `json:"config_fingerprint"`
+	StaleBefore       sql.NullTime `json:"stale_before"`
+}
+
+// Compare-and-set: one replica probes once the next check is due and no live claim holds the row.
+func (q *Queries) ClaimBriefProbe(ctx context.Context, arg ClaimBriefProbeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimBriefProbe,
+		arg.ClaimedBy,
+		arg.Now,
+		arg.ConfigFingerprint,
+		arg.StaleBefore,
 	)
 	if err != nil {
 		return 0, err
@@ -142,6 +214,22 @@ func (q *Queries) ClaimSyncJob(ctx context.Context, arg ClaimSyncJobParams) (str
 	return run_id, err
 }
 
+const countBriefUsage = `-- name: CountBriefUsage :one
+SELECT COUNT(*) FROM brief_usage WHERE user_id = $1 AND used_at >= $2
+`
+
+type CountBriefUsageParams struct {
+	UserID int64     `json:"user_id"`
+	UsedAt time.Time `json:"used_at"`
+}
+
+func (q *Queries) CountBriefUsage(ctx context.Context, arg CountBriefUsageParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countBriefUsage, arg.UserID, arg.UsedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUnreadNotifications = `-- name: CountUnreadNotifications :one
 SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL
 `
@@ -193,6 +281,18 @@ DELETE FROM activity_events WHERE occurred_at < $1
 
 func (q *Queries) DeleteActivityEventsBefore(ctx context.Context, occurredAt time.Time) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteActivityEventsBefore, occurredAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteBriefOptout = `-- name: DeleteBriefOptout :execrows
+DELETE FROM repository_brief_optouts WHERE repository_id = $1
+`
+
+func (q *Queries) DeleteBriefOptout(ctx context.Context, repositoryID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteBriefOptout, repositoryID)
 	if err != nil {
 		return 0, err
 	}
@@ -363,6 +463,59 @@ func (q *Queries) EnqueueReadinessCheck(ctx context.Context, arg EnqueueReadines
 	return result.RowsAffected()
 }
 
+const finishBrief = `-- name: FinishBrief :execrows
+UPDATE pr_briefs
+SET status = $1, body = $2, provider = $3, model = $4,
+    input_bytes = $5, trimmed = $6, error_code = $7,
+    created_by = $8, created_at = $9, claimed_at = NULL, provider_host = $10
+WHERE pull_request_id = $11 AND head_sha = $12
+  AND owned_files_hash = $13 AND locale = $14
+  AND status = 'generating' AND run_id = $15
+`
+
+type FinishBriefParams struct {
+	Status         string    `json:"status"`
+	Body           string    `json:"body"`
+	Provider       string    `json:"provider"`
+	Model          string    `json:"model"`
+	InputBytes     int64     `json:"input_bytes"`
+	Trimmed        bool      `json:"trimmed"`
+	ErrorCode      string    `json:"error_code"`
+	CreatedBy      string    `json:"created_by"`
+	CreatedAt      time.Time `json:"created_at"`
+	ProviderHost   string    `json:"provider_host"`
+	PullRequestID  int64     `json:"pull_request_id"`
+	HeadSha        string    `json:"head_sha"`
+	OwnedFilesHash string    `json:"owned_files_hash"`
+	Locale         string    `json:"locale"`
+	RunID          string    `json:"run_id"`
+}
+
+// Only the run that still holds the claim may end it.
+func (q *Queries) FinishBrief(ctx context.Context, arg FinishBriefParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishBrief,
+		arg.Status,
+		arg.Body,
+		arg.Provider,
+		arg.Model,
+		arg.InputBytes,
+		arg.Trimmed,
+		arg.ErrorCode,
+		arg.CreatedBy,
+		arg.CreatedAt,
+		arg.ProviderHost,
+		arg.PullRequestID,
+		arg.HeadSha,
+		arg.OwnedFilesHash,
+		arg.Locale,
+		arg.RunID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const finishReadinessCheck = `-- name: FinishReadinessCheck :execrows
 UPDATE repository_readiness_checks
 SET status = $1, finished_at = $2, checked_sha = $3,
@@ -475,6 +628,100 @@ func (q *Queries) GetAnalysisFailure(ctx context.Context, arg GetAnalysisFailure
 		&i.ErrorKind,
 		&i.Message,
 		&i.FailedAt,
+	)
+	return i, err
+}
+
+const getBrief = `-- name: GetBrief :one
+SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
+FROM pr_briefs
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+`
+
+type GetBriefParams struct {
+	PullRequestID  int64  `json:"pull_request_id"`
+	HeadSha        string `json:"head_sha"`
+	OwnedFilesHash string `json:"owned_files_hash"`
+	Locale         string `json:"locale"`
+}
+
+func (q *Queries) GetBrief(ctx context.Context, arg GetBriefParams) (PrBrief, error) {
+	row := q.db.QueryRowContext(ctx, getBrief,
+		arg.PullRequestID,
+		arg.HeadSha,
+		arg.OwnedFilesHash,
+		arg.Locale,
+	)
+	var i PrBrief
+	err := row.Scan(
+		&i.PullRequestID,
+		&i.HeadSha,
+		&i.OwnedFilesHash,
+		&i.Locale,
+		&i.Status,
+		&i.Body,
+		&i.Provider,
+		&i.Model,
+		&i.InputBytes,
+		&i.Trimmed,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ErrorCode,
+		&i.RunID,
+		&i.ClaimedAt,
+		&i.ProviderHost,
+	)
+	return i, err
+}
+
+const getBriefOptout = `-- name: GetBriefOptout :one
+SELECT repository_id, disabled_by, disabled_at FROM repository_brief_optouts WHERE repository_id = $1
+`
+
+type GetBriefOptoutRow struct {
+	RepositoryID int64     `json:"repository_id"`
+	DisabledBy   string    `json:"disabled_by"`
+	DisabledAt   time.Time `json:"disabled_at"`
+}
+
+func (q *Queries) GetBriefOptout(ctx context.Context, repositoryID int64) (GetBriefOptoutRow, error) {
+	row := q.db.QueryRowContext(ctx, getBriefOptout, repositoryID)
+	var i GetBriefOptoutRow
+	err := row.Scan(&i.RepositoryID, &i.DisabledBy, &i.DisabledAt)
+	return i, err
+}
+
+const getBriefStatus = `-- name: GetBriefStatus :one
+SELECT config_fingerprint, provider, model, host, key_hint, state, problems, checked_at, next_check_at
+FROM brief_provider_status WHERE config_fingerprint = $1
+`
+
+type GetBriefStatusRow struct {
+	ConfigFingerprint string       `json:"config_fingerprint"`
+	Provider          string       `json:"provider"`
+	Model             string       `json:"model"`
+	Host              string       `json:"host"`
+	KeyHint           string       `json:"key_hint"`
+	State             string       `json:"state"`
+	Problems          string       `json:"problems"`
+	CheckedAt         sql.NullTime `json:"checked_at"`
+	NextCheckAt       time.Time    `json:"next_check_at"`
+}
+
+func (q *Queries) GetBriefStatus(ctx context.Context, configFingerprint string) (GetBriefStatusRow, error) {
+	row := q.db.QueryRowContext(ctx, getBriefStatus, configFingerprint)
+	var i GetBriefStatusRow
+	err := row.Scan(
+		&i.ConfigFingerprint,
+		&i.Provider,
+		&i.Model,
+		&i.Host,
+		&i.KeyHint,
+		&i.State,
+		&i.Problems,
+		&i.CheckedAt,
+		&i.NextCheckAt,
 	)
 	return i, err
 }
@@ -1046,6 +1293,113 @@ func (q *Queries) InsertActivityEvent(ctx context.Context, arg InsertActivityEve
 	return seq, err
 }
 
+const insertBriefClaim = `-- name: InsertBriefClaim :execrows
+INSERT INTO pr_briefs (pull_request_id, head_sha, owned_files_hash, locale, status, created_by, created_at, run_id, claimed_at)
+VALUES ($1, $2, $3, $4, 'generating', $5, $6, $7, $6)
+ON CONFLICT (pull_request_id, head_sha, owned_files_hash, locale) DO NOTHING
+`
+
+type InsertBriefClaimParams struct {
+	PullRequestID  int64     `json:"pull_request_id"`
+	HeadSha        string    `json:"head_sha"`
+	OwnedFilesHash string    `json:"owned_files_hash"`
+	Locale         string    `json:"locale"`
+	CreatedBy      string    `json:"created_by"`
+	CreatedAt      time.Time `json:"created_at"`
+	RunID          string    `json:"run_id"`
+}
+
+// A first claim of the key; zero rows back means a row is already there.
+func (q *Queries) InsertBriefClaim(ctx context.Context, arg InsertBriefClaimParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertBriefClaim,
+		arg.PullRequestID,
+		arg.HeadSha,
+		arg.OwnedFilesHash,
+		arg.Locale,
+		arg.CreatedBy,
+		arg.CreatedAt,
+		arg.RunID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const insertBriefOptout = `-- name: InsertBriefOptout :execrows
+INSERT INTO repository_brief_optouts (repository_id, disabled_by_user_id, disabled_by, disabled_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (repository_id) DO NOTHING
+`
+
+type InsertBriefOptoutParams struct {
+	RepositoryID     int64         `json:"repository_id"`
+	DisabledByUserID sql.NullInt64 `json:"disabled_by_user_id"`
+	DisabledBy       string        `json:"disabled_by"`
+	DisabledAt       time.Time     `json:"disabled_at"`
+}
+
+// The first opt-out wins: zero rows back means briefs were already off.
+func (q *Queries) InsertBriefOptout(ctx context.Context, arg InsertBriefOptoutParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertBriefOptout,
+		arg.RepositoryID,
+		arg.DisabledByUserID,
+		arg.DisabledBy,
+		arg.DisabledAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const insertBriefStatus = `-- name: InsertBriefStatus :exec
+INSERT INTO brief_provider_status (config_fingerprint, provider, model, host, key_hint, state, problems, next_check_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (config_fingerprint) DO NOTHING
+`
+
+type InsertBriefStatusParams struct {
+	ConfigFingerprint string    `json:"config_fingerprint"`
+	Provider          string    `json:"provider"`
+	Model             string    `json:"model"`
+	Host              string    `json:"host"`
+	KeyHint           string    `json:"key_hint"`
+	State             string    `json:"state"`
+	Problems          string    `json:"problems"`
+	NextCheckAt       time.Time `json:"next_check_at"`
+}
+
+func (q *Queries) InsertBriefStatus(ctx context.Context, arg InsertBriefStatusParams) error {
+	_, err := q.db.ExecContext(ctx, insertBriefStatus,
+		arg.ConfigFingerprint,
+		arg.Provider,
+		arg.Model,
+		arg.Host,
+		arg.KeyHint,
+		arg.State,
+		arg.Problems,
+		arg.NextCheckAt,
+	)
+	return err
+}
+
+const insertBriefUsage = `-- name: InsertBriefUsage :exec
+INSERT INTO brief_usage (run_id, user_id, used_at) VALUES ($1, $2, $3)
+ON CONFLICT (run_id) DO NOTHING
+`
+
+type InsertBriefUsageParams struct {
+	RunID  string    `json:"run_id"`
+	UserID int64     `json:"user_id"`
+	UsedAt time.Time `json:"used_at"`
+}
+
+func (q *Queries) InsertBriefUsage(ctx context.Context, arg InsertBriefUsageParams) error {
+	_, err := q.db.ExecContext(ctx, insertBriefUsage, arg.RunID, arg.UserID, arg.UsedAt)
+	return err
+}
+
 const insertMissingReadinessCheck = `-- name: InsertMissingReadinessCheck :execrows
 INSERT INTO repository_readiness_checks (repository_id, status)
 SELECT id, 'pending' FROM repositories WHERE id = $1
@@ -1181,6 +1535,45 @@ func (q *Queries) InsertReadinessItem(ctx context.Context, arg InsertReadinessIt
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const latestBrief = `-- name: LatestBrief :one
+SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
+FROM pr_briefs
+WHERE pull_request_id = $1 AND owned_files_hash = $2 AND locale = $3
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+type LatestBriefParams struct {
+	PullRequestID  int64  `json:"pull_request_id"`
+	OwnedFilesHash string `json:"owned_files_hash"`
+	Locale         string `json:"locale"`
+}
+
+func (q *Queries) LatestBrief(ctx context.Context, arg LatestBriefParams) (PrBrief, error) {
+	row := q.db.QueryRowContext(ctx, latestBrief, arg.PullRequestID, arg.OwnedFilesHash, arg.Locale)
+	var i PrBrief
+	err := row.Scan(
+		&i.PullRequestID,
+		&i.HeadSha,
+		&i.OwnedFilesHash,
+		&i.Locale,
+		&i.Status,
+		&i.Body,
+		&i.Provider,
+		&i.Model,
+		&i.InputBytes,
+		&i.Trimmed,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ErrorCode,
+		&i.RunID,
+		&i.ClaimedAt,
+		&i.ProviderHost,
+	)
+	return i, err
 }
 
 const listActivityEventsSince = `-- name: ListActivityEventsSince :many
@@ -1899,6 +2292,31 @@ func (q *Queries) RecordRepositoryCIPresence(ctx context.Context, arg RecordRepo
 	return result.RowsAffected()
 }
 
+const releaseBrief = `-- name: ReleaseBrief :exec
+DELETE FROM pr_briefs
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+  AND status = 'generating' AND run_id = $5
+`
+
+type ReleaseBriefParams struct {
+	PullRequestID  int64  `json:"pull_request_id"`
+	HeadSha        string `json:"head_sha"`
+	OwnedFilesHash string `json:"owned_files_hash"`
+	Locale         string `json:"locale"`
+	RunID          string `json:"run_id"`
+}
+
+func (q *Queries) ReleaseBrief(ctx context.Context, arg ReleaseBriefParams) error {
+	_, err := q.db.ExecContext(ctx, releaseBrief,
+		arg.PullRequestID,
+		arg.HeadSha,
+		arg.OwnedFilesHash,
+		arg.Locale,
+		arg.RunID,
+	)
+	return err
+}
+
 const replaceReadinessCheckTrigger = `-- name: ReplaceReadinessCheckTrigger :exec
 UPDATE repository_readiness_checks SET trigger_login = $2 WHERE repository_id = $1 AND status = 'pending'
 `
@@ -1927,6 +2345,36 @@ type RequestSyncJobCancelParams struct {
 
 func (q *Queries) RequestSyncJobCancel(ctx context.Context, arg RequestSyncJobCancelParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, requestSyncJobCancel, arg.UserID, arg.StaleBeforeMs)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const restoreBrief = `-- name: RestoreBrief :execrows
+UPDATE pr_briefs
+SET status = 'ready', claimed_at = NULL
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+  AND status = 'generating' AND run_id = $5 AND body <> ''
+`
+
+type RestoreBriefParams struct {
+	PullRequestID  int64  `json:"pull_request_id"`
+	HeadSha        string `json:"head_sha"`
+	OwnedFilesHash string `json:"owned_files_hash"`
+	Locale         string `json:"locale"`
+	RunID          string `json:"run_id"`
+}
+
+// Ends a run by putting back the ready brief it was replacing; zero rows when there was none.
+func (q *Queries) RestoreBrief(ctx context.Context, arg RestoreBriefParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreBrief,
+		arg.PullRequestID,
+		arg.HeadSha,
+		arg.OwnedFilesHash,
+		arg.Locale,
+		arg.RunID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1967,6 +2415,72 @@ func (q *Queries) SetReadinessItemEvidence(ctx context.Context, arg SetReadiness
 		arg.EvidencePath,
 		arg.UpdatedAt,
 	)
+	return err
+}
+
+const takeBriefClaim = `-- name: TakeBriefClaim :execrows
+UPDATE pr_briefs
+SET status = 'generating', error_code = '',
+    body = CASE WHEN status = 'failed' THEN '' ELSE body END,
+    created_by = CASE WHEN status = 'failed' OR body = '' THEN $1 ELSE created_by END,
+    created_at = CASE WHEN status = 'failed' OR body = '' THEN $2 ELSE created_at END,
+    run_id = $3, claimed_at = $2
+WHERE pull_request_id = $4 AND head_sha = $5
+  AND owned_files_hash = $6 AND locale = $7
+  AND (status = 'failed'
+       OR (status = 'generating' AND claimed_at < $8)
+       OR status = $9)
+`
+
+type TakeBriefClaimParams struct {
+	CreatedBy      string       `json:"created_by"`
+	ClaimedAt      sql.NullTime `json:"claimed_at"`
+	RunID          string       `json:"run_id"`
+	PullRequestID  int64        `json:"pull_request_id"`
+	HeadSha        string       `json:"head_sha"`
+	OwnedFilesHash string       `json:"owned_files_hash"`
+	Locale         string       `json:"locale"`
+	StaleBefore    sql.NullTime `json:"stale_before"`
+	AlsoStatus     string       `json:"also_status"`
+}
+
+// Compare-and-set: takes a failed row, a stale claim, or a row in also_status ('ready' to replace a
+// brief, 'failed' otherwise). A live claim, or a ready brief not replaced, is left alone (zero rows).
+// A ready brief stays on the row until FinishBrief, so RestoreBrief can put it back: a generating row
+// has a body only then.
+func (q *Queries) TakeBriefClaim(ctx context.Context, arg TakeBriefClaimParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, takeBriefClaim,
+		arg.CreatedBy,
+		arg.ClaimedAt,
+		arg.RunID,
+		arg.PullRequestID,
+		arg.HeadSha,
+		arg.OwnedFilesHash,
+		arg.Locale,
+		arg.StaleBefore,
+		arg.AlsoStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const touchBriefStatus = `-- name: TouchBriefStatus :exec
+UPDATE brief_provider_status
+SET checked_at = $1, next_check_at = $2, claimed_by = '', claimed_at = NULL
+WHERE config_fingerprint = $3
+`
+
+type TouchBriefStatusParams struct {
+	CheckedAt         sql.NullTime `json:"checked_at"`
+	NextCheckAt       time.Time    `json:"next_check_at"`
+	ConfigFingerprint string       `json:"config_fingerprint"`
+}
+
+// Records a check that moved nothing, and releases the probe claim.
+func (q *Queries) TouchBriefStatus(ctx context.Context, arg TouchBriefStatusParams) error {
+	_, err := q.db.ExecContext(ctx, touchBriefStatus, arg.CheckedAt, arg.NextCheckAt, arg.ConfigFingerprint)
 	return err
 }
 

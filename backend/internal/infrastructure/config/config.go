@@ -29,6 +29,9 @@ type Config struct {
 	// BotReviewsEnabled shows review bots' findings in the drawer (BOT_REVIEWS_ENABLED). On unless
 	// set to false, 0, off or no: it reads with the user's token and sends nothing out.
 	BotReviewsEnabled bool
+	// Brief holds the "Brief me" settings (BRIEF_*, docs/implementation-plan.md §8), checked at once.
+	// A wrong one turns briefs off; it never fails the load (ADR-0018).
+	Brief BriefSettings
 }
 
 func LoadFromEnv() (*Config, error) {
@@ -56,6 +59,7 @@ func LoadFromEnv() (*Config, error) {
 		DBMaxIdleConns:      getEnvIntOrDefault("DB_MAX_IDLE_CONNS", 10),
 		AllowedGitHubOrgs:   parseOrgList(getEnvOrDefault("ALLOWED_GITHUB_ORGS", "")),
 		BotReviewsEnabled:   getEnvSwitch("BOT_REVIEWS_ENABLED", true),
+		Brief:               CheckBriefSettings(os.Getenv),
 	}
 	// Membership is checked as the GitHub App: without its credentials no one could ever sign in.
 	if len(cfg.AllowedGitHubOrgs) > 0 && !cfg.GitHubAppConfigured() {

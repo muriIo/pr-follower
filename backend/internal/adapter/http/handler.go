@@ -20,6 +20,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/usecase/action"
 	"github.com/murilo/pr-follower/backend/internal/usecase/auth"
 	"github.com/murilo/pr-follower/backend/internal/usecase/botfindings"
+	"github.com/murilo/pr-follower/backend/internal/usecase/brief"
 	"github.com/murilo/pr-follower/backend/internal/usecase/dependabot"
 	"github.com/murilo/pr-follower/backend/internal/usecase/notify"
 	"github.com/murilo/pr-follower/backend/internal/usecase/prfiles"
@@ -66,6 +67,9 @@ type HandlerDeps struct {
 	// ReadinessUC serves a repository's readiness checklist (docs/implementation-plan.md §6). Nil
 	// answers 503.
 	ReadinessUC *readiness.UseCase
+	// BriefUC serves "Brief me" (docs/implementation-plan.md §8). Nil (no GitHub sign-in) answers 503;
+	// briefs the operator left off are answered by the use case itself.
+	BriefUC *brief.UseCase
 }
 
 // DatabasePinger is what the API health check needs from the database (*sql.DB satisfies it).
@@ -116,6 +120,9 @@ func (h *Handler) APIHealthz(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ServeSSE(w http.ResponseWriter, r *http.Request) {
 	userID := currentUserID(r)
 	h.deps.SSEHub.StreamFor(w, r, userID, func(ctx context.Context, ev entity.ActivityEvent) bool {
+		if ev.Type == entity.EventBriefStatusChanged {
+			return true // the deployment's provider state, no repository data: everyone signed in
+		}
 		if h.deps.Follows == nil || ev.RepositoryID == 0 {
 			return false
 		}
@@ -617,6 +624,10 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	if errors.As(err, &limited) {
 		body["retry_at"] = limited.ResetAt.UTC().Format(time.RFC3339) // when the same request will work again
 	}
+	var providerRetry *entity.BriefRetryError
+	if errors.As(err, &providerRetry) && !providerRetry.RetryAt.IsZero() {
+		body["retry_at"] = providerRetry.RetryAt.UTC().Format(time.RFC3339) // when the AI provider said to come back
+	}
 	writeJSON(w, status, body)
 }
 
@@ -624,6 +635,23 @@ func writeDomainError(w http.ResponseWriter, err error) {
 func statusAndCode(err error) (int, string) {
 	status, code := http.StatusInternalServerError, "internal"
 	switch {
+	// "Brief me" failures (ADR-0018), the same codes entity.BriefErrorCode stores on a failed brief.
+	case errors.Is(err, entity.ErrBriefOff):
+		status, code = http.StatusConflict, "brief_off"
+	case errors.Is(err, entity.ErrBriefMisconfigured):
+		status, code = http.StatusServiceUnavailable, "brief_misconfigured"
+	case errors.Is(err, entity.ErrBriefKeyRefused):
+		status, code = http.StatusBadGateway, "brief_key_refused"
+	case errors.Is(err, entity.ErrBriefModelNotFound):
+		status, code = http.StatusBadGateway, "brief_model_not_found"
+	case errors.Is(err, entity.ErrBriefProviderUnavailable):
+		status, code = http.StatusBadGateway, "brief_provider_unavailable"
+	case errors.Is(err, entity.ErrBriefPromptCut):
+		status, code = http.StatusBadGateway, "brief_prompt_cut"
+	case errors.Is(err, entity.ErrBriefDailyLimit):
+		status, code = http.StatusTooManyRequests, "brief_daily_limit"
+	case errors.Is(err, entity.ErrBriefRepositoryDisabled):
+		status, code = http.StatusConflict, "brief_repository_disabled"
 	case errors.Is(err, entity.ErrOperationCanceled), errors.Is(err, context.Canceled):
 		status, code = StatusClientClosedRequest, "canceled"
 	case errors.Is(err, entity.ErrRateLimited):

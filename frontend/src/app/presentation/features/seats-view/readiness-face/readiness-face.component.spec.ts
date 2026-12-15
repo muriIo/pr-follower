@@ -1,3 +1,5 @@
+import { BRIEF_GATEWAY } from '../../../../domain/gateways/brief.gateways';
+import { OFF_BRIEF_GATEWAY } from '../../../../testing/workspace-fixtures';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessStore } from '../../../../application/stores/readiness.store';
@@ -35,6 +37,7 @@ function setup(initial: RepositoryReadiness = MIXED, options: { animate?: boolea
   TestBed.configureTestingModule({
     imports: [ReadinessFaceComponent],
     providers: [
+        { provide: BRIEF_GATEWAY, useValue: OFF_BRIEF_GATEWAY },
       { provide: READINESS_GATEWAY, useValue: gateway },
       { provide: TRANSLATION_GATEWAY, useValue: { loadDictionary: async () => ({}) } },
     ],

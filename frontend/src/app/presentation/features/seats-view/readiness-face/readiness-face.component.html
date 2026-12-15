@@ -103,6 +103,7 @@
     </ul>
   }
 }
+<app-brief-switch [repoId]="repoId()" />
 @if (undoOffered()) {
   <div class="pf-ready-toast" role="status" data-toast>
     <span>{{ 'readiness.face.undoToast' | t }}</span>

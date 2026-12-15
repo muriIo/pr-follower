@@ -585,3 +585,112 @@ WHERE repository_id = sqlc.arg(repository_id) AND status = 'checking' AND claime
 -- Gives an unfinished claim back to the queue without touching what the last finished check read.
 UPDATE repository_readiness_checks SET status = 'pending'
 WHERE repository_id = sqlc.arg(repository_id) AND status = 'checking' AND claimed_at = sqlc.arg(claimed_at);
+
+-- name: GetBrief :one
+SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
+FROM pr_briefs
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4;
+
+-- name: LatestBrief :one
+SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
+FROM pr_briefs
+WHERE pull_request_id = $1 AND owned_files_hash = $2 AND locale = $3
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: InsertBriefClaim :execrows
+-- A first claim of the key; zero rows back means a row is already there.
+INSERT INTO pr_briefs (pull_request_id, head_sha, owned_files_hash, locale, status, created_by, created_at, run_id, claimed_at)
+VALUES ($1, $2, $3, $4, 'generating', $5, $6, $7, $6)
+ON CONFLICT (pull_request_id, head_sha, owned_files_hash, locale) DO NOTHING;
+
+-- name: TakeBriefClaim :execrows
+-- Compare-and-set: takes a failed row, a stale claim, or a row in also_status ('ready' to replace a
+-- brief, 'failed' otherwise). A live claim, or a ready brief not replaced, is left alone (zero rows).
+-- A ready brief stays on the row until FinishBrief, so RestoreBrief can put it back: a generating row
+-- has a body only then.
+UPDATE pr_briefs
+SET status = 'generating', error_code = '',
+    body = CASE WHEN status = 'failed' THEN '' ELSE body END,
+    created_by = CASE WHEN status = 'failed' OR body = '' THEN sqlc.arg(created_by) ELSE created_by END,
+    created_at = CASE WHEN status = 'failed' OR body = '' THEN sqlc.arg(claimed_at) ELSE created_at END,
+    run_id = sqlc.arg(run_id), claimed_at = sqlc.arg(claimed_at)
+WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_sha)
+  AND owned_files_hash = sqlc.arg(owned_files_hash) AND locale = sqlc.arg(locale)
+  AND (status = 'failed'
+       OR (status = 'generating' AND claimed_at < sqlc.arg(stale_before))
+       OR status = sqlc.arg(also_status));
+
+-- name: FinishBrief :execrows
+-- Only the run that still holds the claim may end it.
+UPDATE pr_briefs
+SET status = sqlc.arg(status), body = sqlc.arg(body), provider = sqlc.arg(provider), model = sqlc.arg(model),
+    input_bytes = sqlc.arg(input_bytes), trimmed = sqlc.arg(trimmed), error_code = sqlc.arg(error_code),
+    created_by = sqlc.arg(created_by), created_at = sqlc.arg(created_at), claimed_at = NULL, provider_host = sqlc.arg(provider_host)
+WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_sha)
+  AND owned_files_hash = sqlc.arg(owned_files_hash) AND locale = sqlc.arg(locale)
+  AND status = 'generating' AND run_id = sqlc.arg(run_id);
+
+-- name: RestoreBrief :execrows
+-- Ends a run by putting back the ready brief it was replacing; zero rows when there was none.
+UPDATE pr_briefs
+SET status = 'ready', claimed_at = NULL
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+  AND status = 'generating' AND run_id = $5 AND body <> '';
+
+-- name: ReleaseBrief :exec
+DELETE FROM pr_briefs
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+  AND status = 'generating' AND run_id = $5;
+
+-- name: InsertBriefUsage :exec
+INSERT INTO brief_usage (run_id, user_id, used_at) VALUES ($1, $2, $3)
+ON CONFLICT (run_id) DO NOTHING;
+
+-- name: CountBriefUsage :one
+SELECT COUNT(*) FROM brief_usage WHERE user_id = $1 AND used_at >= $2;
+
+-- name: GetBriefOptout :one
+SELECT repository_id, disabled_by, disabled_at FROM repository_brief_optouts WHERE repository_id = $1;
+
+-- name: InsertBriefOptout :execrows
+-- The first opt-out wins: zero rows back means briefs were already off.
+INSERT INTO repository_brief_optouts (repository_id, disabled_by_user_id, disabled_by, disabled_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (repository_id) DO NOTHING;
+
+-- name: DeleteBriefOptout :execrows
+DELETE FROM repository_brief_optouts WHERE repository_id = $1;
+
+-- name: GetBriefStatus :one
+SELECT config_fingerprint, provider, model, host, key_hint, state, problems, checked_at, next_check_at
+FROM brief_provider_status WHERE config_fingerprint = $1;
+
+-- name: InsertBriefStatus :exec
+INSERT INTO brief_provider_status (config_fingerprint, provider, model, host, key_hint, state, problems, next_check_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (config_fingerprint) DO NOTHING;
+
+-- name: ClaimBriefProbe :execrows
+-- Compare-and-set: one replica probes once the next check is due and no live claim holds the row.
+UPDATE brief_provider_status SET claimed_by = sqlc.arg(claimed_by), claimed_at = sqlc.arg(now)
+WHERE config_fingerprint = sqlc.arg(config_fingerprint) AND next_check_at <= sqlc.arg(now)
+  AND (claimed_at IS NULL OR claimed_at < sqlc.arg(stale_before));
+
+-- name: ChangeBriefState :execrows
+-- Compare-and-set on what the writer last read: of two replicas recording the same move, one
+-- changes the row and the other gets zero rows back (and only touches it).
+UPDATE brief_provider_status
+SET state = sqlc.arg(state), problems = sqlc.arg(problems), provider = sqlc.arg(provider), model = sqlc.arg(model),
+    host = sqlc.arg(host), key_hint = sqlc.arg(key_hint), checked_at = sqlc.arg(checked_at),
+    next_check_at = sqlc.arg(next_check_at), claimed_by = '', claimed_at = NULL
+WHERE config_fingerprint = sqlc.arg(config_fingerprint)
+  AND state = sqlc.arg(previous_state) AND problems = sqlc.arg(previous_problems);
+
+-- name: TouchBriefStatus :exec
+-- Records a check that moved nothing, and releases the probe claim.
+UPDATE brief_provider_status
+SET checked_at = sqlc.arg(checked_at), next_check_at = sqlc.arg(next_check_at), claimed_by = '', claimed_at = NULL
+WHERE config_fingerprint = sqlc.arg(config_fingerprint);

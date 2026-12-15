@@ -12,11 +12,13 @@ import {
 import { NOTIFICATION_DEVICE, NOTIFICATION_GATEWAY } from './domain/gateways/notification.gateways';
 import { READINESS_GATEWAY } from './domain/gateways/readiness.gateways';
 import { BOT_FINDINGS_GATEWAY } from './domain/gateways/bot-findings.gateways';
+import { BRIEF_GATEWAY } from './domain/gateways/brief.gateways';
 import { HttpAuthGateway } from './infrastructure/auth/http-auth.gateway';
 import { BrowserNotificationDevice } from './infrastructure/browser/browser-notification-device';
 import { HttpNotificationGateway } from './infrastructure/http/http-notification.gateway';
 import { HttpReadinessGateway } from './infrastructure/http/http-readiness.gateway';
 import { HttpBotFindingsGateway } from './infrastructure/http/http-bot-findings.gateway';
+import { HttpBriefGateway } from './infrastructure/http/http-brief.gateway';
 import { HttpPullRequestGateway } from './infrastructure/http/http-pull-request.gateway';
 import { HttpRepositoryImportGateway } from './infrastructure/http/http-repository-import.gateway';
 import { JsonTranslationGateway } from './infrastructure/i18n/json-translation.gateway';
@@ -32,6 +34,7 @@ export function provideAppGateways(): Provider[] {
     { provide: NOTIFICATION_GATEWAY, useExisting: HttpNotificationGateway },
     { provide: READINESS_GATEWAY, useExisting: HttpReadinessGateway },
     { provide: BOT_FINDINGS_GATEWAY, useExisting: HttpBotFindingsGateway },
+    { provide: BRIEF_GATEWAY, useExisting: HttpBriefGateway },
     { provide: NOTIFICATION_DEVICE, useExisting: BrowserNotificationDevice },
   ];
 }

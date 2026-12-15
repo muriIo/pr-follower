@@ -61,6 +61,11 @@ const BY_TYPE: Readonly<Record<string, ActivityIcon>> = {
   'readiness.item_restored': { icon: 'edit', tone: 'info' },
   'repository.readiness_status': { icon: 'dot', tone: 'info' },
   'repository.readiness_updated': { icon: 'dot', tone: 'info' },
+  // "Brief me": the switch is a timeline entry; a finished brief and a provider change are live-only.
+  'repository.briefs_disabled': { icon: 'snooze', tone: 'info' },
+  'repository.briefs_enabled': { icon: 'edit', tone: 'info' },
+  'pull_request.brief_ready': { icon: 'dot', tone: 'info' },
+  'brief.status_changed': { icon: 'dot', tone: 'info' },
 };
 
 /** Whether the client knows how to phrase and draw this activity type. */

@@ -22,6 +22,26 @@ type ActivityEvent struct {
 	OccurredAt     time.Time `json:"occurred_at"`
 }
 
+type BriefProviderStatus struct {
+	ConfigFingerprint string       `json:"config_fingerprint"`
+	Provider          string       `json:"provider"`
+	Model             string       `json:"model"`
+	Host              string       `json:"host"`
+	KeyHint           string       `json:"key_hint"`
+	State             string       `json:"state"`
+	Problems          string       `json:"problems"`
+	CheckedAt         sql.NullTime `json:"checked_at"`
+	NextCheckAt       time.Time    `json:"next_check_at"`
+	ClaimedBy         string       `json:"claimed_by"`
+	ClaimedAt         sql.NullTime `json:"claimed_at"`
+}
+
+type BriefUsage struct {
+	RunID  string    `json:"run_id"`
+	UserID int64     `json:"user_id"`
+	UsedAt time.Time `json:"used_at"`
+}
+
 type DependabotAnalysis struct {
 	ID                int64     `json:"id"`
 	PullRequestID     int64     `json:"pull_request_id"`
@@ -95,6 +115,25 @@ type NotificationWatch struct {
 	ApprovedSha   string `json:"approved_sha"`
 	Risk          string `json:"risk"`
 	AuthorTurn    string `json:"author_turn"`
+}
+
+type PrBrief struct {
+	PullRequestID  int64        `json:"pull_request_id"`
+	HeadSha        string       `json:"head_sha"`
+	OwnedFilesHash string       `json:"owned_files_hash"`
+	Locale         string       `json:"locale"`
+	Status         string       `json:"status"`
+	Body           string       `json:"body"`
+	Provider       string       `json:"provider"`
+	Model          string       `json:"model"`
+	InputBytes     int64        `json:"input_bytes"`
+	Trimmed        bool         `json:"trimmed"`
+	CreatedBy      string       `json:"created_by"`
+	CreatedAt      time.Time    `json:"created_at"`
+	ErrorCode      string       `json:"error_code"`
+	RunID          string       `json:"run_id"`
+	ClaimedAt      sql.NullTime `json:"claimed_at"`
+	ProviderHost   string       `json:"provider_host"`
 }
 
 type PrChangedFile struct {
@@ -191,6 +230,13 @@ type Repository struct {
 	Access           string    `json:"access"`
 	CodeownersStatus string    `json:"codeowners_status"`
 	CiPresence       string    `json:"ci_presence"`
+}
+
+type RepositoryBriefOptout struct {
+	RepositoryID     int64         `json:"repository_id"`
+	DisabledByUserID sql.NullInt64 `json:"disabled_by_user_id"`
+	DisabledBy       string        `json:"disabled_by"`
+	DisabledAt       time.Time     `json:"disabled_at"`
 }
 
 type RepositoryReadiness struct {

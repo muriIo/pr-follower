@@ -1,0 +1,23 @@
+@if (body().plain !== '') {
+  <p class="pf-brief-plain" data-plain>{{ body().plain }}</p>
+}
+@if (body().summary.length > 0) {
+  <div class="pf-brief-summary" data-summary>
+    @for (line of body().summary; track $index) {
+      <p>{{ line }}</p>
+    }
+  </div>
+}
+@for (group of groups(); track group.key) {
+  <div class="pf-brief-group" data-group>
+    <h4>{{ group.key | t }}</h4>
+    <ul>
+      @for (line of group.lines; track $index) {
+        <li>{{ line }}</li>
+      }
+    </ul>
+  </div>
+}
+@if (empty()) {
+  <p class="pf-empty-note">{{ 'brief.empty' | t }}</p>
+}

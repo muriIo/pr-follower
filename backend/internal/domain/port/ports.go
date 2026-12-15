@@ -500,3 +500,95 @@ type SingleRunner interface {
 	// false without running fn. The lock is released when fn returns.
 	TryRun(ctx context.Context, lockID int64, fn func(ctx context.Context) error) (bool, error)
 }
+
+// BriefModel is the operator's AI provider, the only way company code leaves the deployment
+// (ADR-0018). Every failure wraps an entity.ErrBrief* kind.
+type BriefModel interface {
+	// Brief sends the prompt (built only by service.BuildBriefPrompt) and returns the raw answer.
+	Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.BriefText, error)
+	// Probe proves, without spending model tokens, that the provider answers, accepts the key and
+	// serves the model: nil, or entity.ErrBriefKeyRefused, ErrBriefModelNotFound or
+	// ErrBriefProviderUnavailable.
+	Probe(ctx context.Context) error
+}
+
+// BriefStatusStore keeps the provider status per configuration fingerprint, shared by every
+// replica (ADR-0012).
+type BriefStatusStore interface {
+	// GetBriefStatus is entity.ErrNotFound when the configuration was never recorded.
+	GetBriefStatus(ctx context.Context, fingerprint string) (entity.BriefProviderStatus, error)
+	// SaveBriefStatus records the status (and releases a probe claim) and reports whether its state
+	// or problems changed: a replica saving what another already saved changes nothing (ADR-0011).
+	SaveBriefStatus(ctx context.Context, status entity.BriefProviderStatus) (bool, error)
+	// ClaimBriefProbe lets one replica probe: it creates the row when missing (as status) and claims
+	// it when next_check_at is not after now and no claim newer than staleBefore holds it.
+	ClaimBriefProbe(ctx context.Context, status entity.BriefProviderStatus, replica string, now, staleBefore time.Time) (bool, error)
+}
+
+// BriefStore keeps briefs, their usage and the repositories that turned them off (ADR-0012).
+type BriefStore interface {
+	// GetBrief is entity.ErrNotFound when no brief has the key.
+	GetBrief(ctx context.Context, key entity.BriefKey) (entity.Brief, error)
+	// LatestBrief is the newest brief of the PR for those owned files and locale, any head;
+	// entity.ErrNotFound when there is none.
+	LatestBrief(ctx context.Context, prID uint64, ownedFilesHash, locale string) (entity.Brief, error)
+	// ClaimBrief starts run b.RunID on b's key (status generating) when no row holds it, the row
+	// failed, its claim is older than staleBefore, or replace is true and the row is ready. It
+	// reports whether the claim was made; a live claim or a ready brief (without replace) wins.
+	ClaimBrief(ctx context.Context, b entity.Brief, replace bool, staleBefore time.Time) (bool, error)
+	// FinishBrief stores how run b.RunID ended (ready or failed) and reports whether the run still
+	// held the claim.
+	FinishBrief(ctx context.Context, b entity.Brief) (bool, error)
+	// RestoreBrief ends run runID by putting back the ready brief it was replacing, and reports
+	// whether there was one; another run's row is left alone.
+	RestoreBrief(ctx context.Context, key entity.BriefKey, runID string) (bool, error)
+	// ReleaseBrief ends run runID without a brief (a cancel): the one it was replacing is restored,
+	// otherwise the row goes; another run's row is left alone.
+	ReleaseBrief(ctx context.Context, key entity.BriefKey, runID string) error
+	// RecordBriefUsage counts a finished generation once per run id.
+	RecordBriefUsage(ctx context.Context, userID uint64, runID string, at time.Time) error
+	// CountBriefUsage is how many generations the user finished at or after since.
+	CountBriefUsage(ctx context.Context, userID uint64, since time.Time) (int, error)
+	// GetBriefOptout is entity.ErrNotFound when the repository's briefs are on.
+	GetBriefOptout(ctx context.Context, repositoryID uint64) (entity.BriefOptout, error)
+	// DisableBriefs records the opt-out and reports whether it was new (the first one is kept).
+	DisableBriefs(ctx context.Context, optout entity.BriefOptout, userID uint64) (bool, error)
+	// EnableBriefs removes the opt-out and reports whether there was one.
+	EnableBriefs(ctx context.Context, repositoryID uint64) (bool, error)
+}
+
+// PullRequestConversationReader reads, with a user token, what a brief needs of a PR live: its
+// description, conversation comments, reviews and review threads with replies (never stored).
+type PullRequestConversationReader interface {
+	ReadPullRequestConversation(ctx context.Context, accessToken, owner, name string, number int) (entity.PullRequestConversation, error)
+}
+
+// RepositoryFileAtRefReader reads a file at a branch or commit; entity.ErrNotFound when it does not exist.
+type RepositoryFileAtRefReader interface {
+	GetRepositoryFileAt(ctx context.Context, accessToken, owner, name, path, ref string) ([]byte, error)
+}
+
+// UserReader reads a stored user.
+type UserReader interface {
+	GetByID(ctx context.Context, id uint64) (*entity.User, error)
+}
+
+// PullRequestFinder finds a stored PR by repository and number; entity.ErrNotFound when unknown.
+type PullRequestFinder interface {
+	GetByRepoAndNumber(ctx context.Context, repoID uint64, number int) (*entity.PullRequest, error)
+}
+
+// ChangedFilesLister reads the stored changed files of PRs (see ChangedFilesStore).
+type ChangedFilesLister interface {
+	ListChangedFiles(ctx context.Context, prIDs []uint64) (map[uint64]entity.PRChangedFiles, error)
+}
+
+// ReviewLister reads the stored reviews of PRs (see ReviewStore).
+type ReviewLister interface {
+	ListReviews(ctx context.Context, prIDs []uint64) (map[uint64][]entity.PullRequestReview, error)
+}
+
+// ReadinessItemsReader reads the stored readiness items (see ReadinessStore).
+type ReadinessItemsReader interface {
+	ListReadinessItems(ctx context.Context, repositoryIDs []uint64) (map[uint64][]entity.ReadinessItem, error)
+}
