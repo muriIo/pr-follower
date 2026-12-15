@@ -144,8 +144,8 @@ View on GitHub
 Follow one PR
 </a>
 </div>
-<p style="margin-top: 16px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.017em; color: #8791A5">v0.1.0 · Apache-2.0 · images for amd64 and arm64</p>
-<p style="margin-top: 8px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.017em"><a class="util" href="https://github.com/muriIo/pr-follower/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">Release notes ↗</a>   <a class="util" href="https://github.com/muriIo/pr-follower/blob/develop/docs/production-setup.md" target="_blank" rel="noopener noreferrer">Self-hosting guide ↗</a></p>
+<p style="margin-top: 16px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.017em; color: #8791A5">v0.4.0 · Apache-2.0 · images for amd64 and arm64</p>
+<p style="margin-top: 8px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.017em"><a class="util" href="https://github.com/muriIo/pr-follower/releases/tag/v0.4.0" target="_blank" rel="noopener noreferrer">Release notes ↗</a>   <a class="util" href="https://github.com/muriIo/pr-follower/blob/develop/docs/production-setup.md" target="_blank" rel="noopener noreferrer">Self-hosting guide ↗</a></p>
 </div>
 </div>
 </section>
@@ -154,7 +154,7 @@ Follow one PR
 <section style="padding: 0 0 160px">
 <div class="wide">
 <figure class="frame tilt">
-<img src="images/inbox-1440.webp" srcset="images/inbox-1440.webp 1440w, images/inbox-2880.webp 2880w" sizes="(min-width: 1440px) 1392px, calc(100vw - 48px)" width="2880" height="1800" fetchpriority="high" alt="The Minha Vez inbox: two PRs waiting on review, three dimmed, and #142 open in the drawer showing only the owned file's diff while an approval is in flight with a Cancel button">
+<img src="images/inbox-1440.webp" srcset="images/inbox-1440.webp 1440w, images/inbox-2880.webp 2880w" sizes="(min-width: 1440px) 1392px, calc(100vw - 48px)" width="2880" height="1800" fetchpriority="high" alt="The My Turn inbox: two PRs waiting on review, three dimmed, and #142 open in the drawer with the owned file's diff first, marked Yours, while an approval is in flight with a Cancel button">
 <div class="fade"></div>
 </figure>
 </div>
@@ -254,7 +254,7 @@ Follow one PR
 </div>
 </div>
 <div class="grid2" style="margin-top: 40px">
-<div class="shell reveal" style="padding: 32px"><p style="font-weight: 500">One file’s diff, not fourteen.</p><p style="margin-top: 8px; font-size: 14px; color: #A3ACBD; letter-spacing: 0.014em">Matching follows GitHub’s pattern rules. The drawer shows only the files the rule gave you. PRs you own nothing in stay out of your queue.</p></div>
+<div class="shell reveal" style="padding: 32px"><p style="font-weight: 500">Your file first, out of fourteen.</p><p style="margin-top: 8px; font-size: 14px; color: #A3ACBD; letter-spacing: 0.014em">Matching follows GitHub’s pattern rules. The drawer lists the files the rule gave you first, marked “Yours”. PRs you own nothing in stay out of your queue.</p></div>
 <div class="shell reveal" style="padding: 32px"><p style="font-weight: 500">Honest when it can’t tell.</p><p style="margin-top: 8px; font-size: 14px; color: #A3ACBD; letter-spacing: 0.014em">CODEOWNERS is re-read when a push changes it. No file means “no CODEOWNERS”, said out loud. Unknown files are “not evaluated”, never your turn.</p></div>
 </div>
 <p class="reveal" style="margin: 96px auto 0; max-width: 620px; text-align: center; font-size: 24px; line-height: 1.5; font-weight: 500"><span style="color: #8791A5">Owning a file says the PR is yours.</span> It doesn’t say whether the next move is.</p>
@@ -272,7 +272,7 @@ Follow one PR
 <div class="shell reveal" style="margin-top: 64px; padding: 48px">
 <div role="img" aria-label="Turn cycle: Your turn moves to Waiting on author when you comment or request changes, and comes back on a new commit, reply or re-request" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: center">
 <div style="border: 1px solid #818CF8; border-radius: 12px; padding: 20px; background: rgba(99,102,241,0.06)">
-<p style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.12em; color: #818CF8">MINHA VEZ</p>
+<p style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.12em; color: #818CF8">MY TURN</p>
 <p style="margin-top: 6px; font-size: 18px; font-weight: 500">Your turn</p>
 </div>
 <div>
@@ -281,7 +281,7 @@ Follow one PR
 <p style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: #A3ACBD; text-align: center">← author pushes, replies or re-requests</p>
 </div>
 <div style="border: 1px solid #2C3242; border-radius: 12px; padding: 20px">
-<p style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.12em; color: #8791A5">AGUARDANDO AUTOR</p>
+<p style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.12em; color: #8791A5">MUTED</p>
 <p style="margin-top: 6px; font-size: 18px; font-weight: 500">Waiting on author</p>
 </div>
 </div>
@@ -347,10 +347,10 @@ Follow one PR
 </div>
 <div class="wide" style="margin-top: 96px">
 <figure class="frame tilt">
-<img src="images/blast-radius-1440.webp" srcset="images/blast-radius-1440.webp 1440w, images/blast-radius-2880.webp 2880w" sizes="(min-width: 1440px) 1392px, calc(100vw - 48px)" width="2880" height="1800" loading="lazy" alt="Radar Dependabot grouped by risk, with the drawer open on a fastify bump: medium risk verdict, dependency path, and the blast radius listing affected files and the exact lines">
+<img src="images/blast-radius-1440.webp" srcset="images/blast-radius-1440.webp 1440w, images/blast-radius-2880.webp 2880w" sizes="(min-width: 1440px) 1392px, calc(100vw - 48px)" width="2880" height="1800" loading="lazy" alt="Dependabot Radar grouped by risk, with the drawer open on a fastify bump: medium risk verdict, dependency path, and the blast radius listing affected files and the exact import lines">
 <div class="fade"></div>
 </figure>
-<p style="margin-top: 20px; text-align: center; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8791A5">Radar Dependabot · blast radius of a fastify bump, 7 files, 3 using the API that changes</p>
+<p style="margin-top: 20px; text-align: center; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8791A5">Dependabot Radar · blast radius of a fastify bump: 7 files, 5 in production and 2 in tests</p>
 </div>
 <div class="stage-w">
 <p class="reveal" style="margin: 96px auto 0; max-width: 620px; text-align: center; font-size: 24px; line-height: 1.5; font-weight: 500"><span style="color: #8791A5">Knowing is half of it.</span> The other half is acting without twelve open tabs. Back to #142.</p>
@@ -379,7 +379,6 @@ Approving…
 <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px">
 <button type="button" class="ghost" style="border: 0; font-family: inherit; color: #A3ACBD">Squash and merge</button>
 <button type="button" class="ghost" style="border: 0; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; color: #A3ACBD">@dependabot rebase</button>
-<button type="button" class="ghost" style="border: 0; font-family: inherit; color: #A3ACBD">Hand off</button>
 </div>
 </div>
 <div class="reveal" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 24px 32px; align-content: center">
@@ -392,7 +391,7 @@ Approving…
 </div>
 <div class="wide" style="margin-top: 96px">
 <figure class="frame tilt">
-<img src="images/dependabot-radar-1440.webp" srcset="images/dependabot-radar-1440.webp 1440w, images/dependabot-radar-2880.webp 2880w" sizes="(min-width: 1440px) 1392px, calc(100vw - 48px)" width="2880" height="1800" loading="lazy" alt="Radar Dependabot merging a batch of four low-risk PRs, two of four done, with a Cancel batch button, and the drawer on a high-risk axios major bump">
+<img src="images/dependabot-radar-1440.webp" srcset="images/dependabot-radar-1440.webp 1440w, images/dependabot-radar-2880.webp 2880w" sizes="(min-width: 1440px) 1392px, calc(100vw - 48px)" width="2880" height="1800" loading="lazy" alt="Dependabot Radar merging the second of four low-risk PRs, with a Cancel Batch button, and the drawer on a high-risk stripe major bump">
 <div class="fade"></div>
 </figure>
 <p style="margin-top: 20px; text-align: center; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; color: #8791A5">Merging a safe batch, 2 of 4, with Cancel one click away</p>
@@ -426,14 +425,14 @@ Approving…
 </div>
 <div class="reveal" style="display: flex; flex-direction: column; justify-content: center; gap: 28px">
 <div><p style="font-weight: 500">Seats</p><p style="margin-top: 4px; font-size: 14px; color: #A3ACBD">One live tile per repository: open PRs, CI pulse, Dependabot health.</p></div>
-<div><p style="font-weight: 500">Claim and hand off</p><p style="margin-top: 4px; font-size: 14px; color: #A3ACBD">Take a PR, or pass it on, so two people never review the same thing.</p></div>
+<div><p style="font-weight: 500">Claim</p><p style="margin-top: 4px; font-size: 14px; color: #A3ACBD">Take a PR and the team sees it is yours, so two people never review the same thing.</p></div>
 <div><p style="font-weight: 500">Sync</p><p style="margin-top: 4px; font-size: 14px; color: #A3ACBD">Missed a webhook while the server was down? One click asks GitHub what changed.</p></div>
 </div>
 </div>
 </div>
 <div class="wide" style="margin-top: 96px">
 <figure class="frame tilt">
-<img src="images/timeline-1440.webp" srcset="images/timeline-1440.webp 1440w, images/timeline-2880.webp 2880w" sizes="(min-width: 1440px) 1392px, calc(100vw - 48px)" width="2880" height="1800" loading="lazy" alt="Linha do Tempo: a live feed of approvals, commits, CI results and review requests across followed repositories">
+<img src="images/timeline-1440.webp" srcset="images/timeline-1440.webp 1440w, images/timeline-2880.webp 2880w" sizes="(min-width: 1440px) 1392px, calc(100vw - 48px)" width="2880" height="1800" loading="lazy" alt="Live Timeline: a feed of merges, approvals, commits, CI results and claims across followed repositories">
 <div class="fade"></div>
 </figure>
 </div>
@@ -447,7 +446,7 @@ Approving…
 <div class="stage-w">
 <div class="measure reveal">
 <p style="font-family: 'Geist Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #818CF8">07 · How it’s built</p>
-<h2 style="margin-top: 16px; font-size: clamp(32px, 4.4vw, 56px); line-height: 1.17; font-weight: 400; letter-spacing: 0.0036em">Your GitHub App. Your database. Your code stays put.</h2>
+<h2 style="margin-top: 16px; font-size: clamp(32px, 4.4vw, 56px); line-height: 1.17; font-weight: 400; letter-spacing: 0.0036em">Your GitHub App. <span style="white-space: nowrap">Your database.</span> <span style="white-space: nowrap">Your servers.</span></h2>
 </div>
 <div class="reveal" style="margin-top: 64px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1px; background: #222734">
 <div class="plate" style="position: relative; padding: 48px 40px; background-color: #0B0D11">
@@ -480,13 +479,13 @@ Approving…
 <span style="position: absolute; top: 12px; left: 14px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: #4A5265">FIG. 03</span>
 <pre style="margin: 0; overflow-x: auto; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; line-height: 1.9; color: #E6E8EE"><span style="color: #8791A5"># signed, multi-arch images</span>
 docker pull \
-  ghcr.io/muriio/pr-follower-api:0.1.0
+  ghcr.io/muriio/pr-follower-api:0.4.0
 docker pull \
-  ghcr.io/muriio/pr-follower-panel:0.1.0
+  ghcr.io/muriio/pr-follower-panel:0.4.0
 
 <span style="color: #8791A5"># verify where they came from</span>
 gh attestation verify \
-  oci://ghcr.io/muriio/pr-follower-api:0.1.0 \
+  oci://ghcr.io/muriio/pr-follower-api:0.4.0 \
   --repo muriIo/pr-follower</pre>
 <p style="margin-top: 24px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 14px; line-height: 1.6; letter-spacing: 0.021em; color: #A3ACBD">No hosted version. Each team runs its own.</p>
 </div>
