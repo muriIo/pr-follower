@@ -609,9 +609,13 @@ ON CONFLICT (pull_request_id, head_sha, owned_files_hash, locale) DO NOTHING;
 -- name: TakeBriefClaim :execrows
 -- Compare-and-set: takes a failed row, a stale claim, or a row in also_status ('ready' to replace a
 -- brief, 'failed' otherwise). A live claim, or a ready brief not replaced, is left alone (zero rows).
+-- A ready brief stays on the row until FinishBrief, so RestoreBrief can put it back: a generating row
+-- has a body only then.
 UPDATE pr_briefs
-SET status = 'generating', body = '', provider = '', model = '', input_bytes = 0, trimmed = FALSE, provider_host = '',
-    created_by = sqlc.arg(created_by), created_at = sqlc.arg(claimed_at), error_code = '',
+SET status = 'generating', error_code = '',
+    body = CASE WHEN status = 'failed' THEN '' ELSE body END,
+    created_by = CASE WHEN status = 'failed' OR body = '' THEN sqlc.arg(created_by) ELSE created_by END,
+    created_at = CASE WHEN status = 'failed' OR body = '' THEN sqlc.arg(claimed_at) ELSE created_at END,
     run_id = sqlc.arg(run_id), claimed_at = sqlc.arg(claimed_at)
 WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_sha)
   AND owned_files_hash = sqlc.arg(owned_files_hash) AND locale = sqlc.arg(locale)
@@ -624,10 +628,17 @@ WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_s
 UPDATE pr_briefs
 SET status = sqlc.arg(status), body = sqlc.arg(body), provider = sqlc.arg(provider), model = sqlc.arg(model),
     input_bytes = sqlc.arg(input_bytes), trimmed = sqlc.arg(trimmed), error_code = sqlc.arg(error_code),
-    created_at = sqlc.arg(created_at), claimed_at = NULL, provider_host = sqlc.arg(provider_host)
+    created_by = sqlc.arg(created_by), created_at = sqlc.arg(created_at), claimed_at = NULL, provider_host = sqlc.arg(provider_host)
 WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_sha)
   AND owned_files_hash = sqlc.arg(owned_files_hash) AND locale = sqlc.arg(locale)
   AND status = 'generating' AND run_id = sqlc.arg(run_id);
+
+-- name: RestoreBrief :execrows
+-- Ends a run by putting back the ready brief it was replacing; zero rows when there was none.
+UPDATE pr_briefs
+SET status = 'ready', claimed_at = NULL
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+  AND status = 'generating' AND run_id = $5 AND body <> '';
 
 -- name: ReleaseBrief :exec
 DELETE FROM pr_briefs

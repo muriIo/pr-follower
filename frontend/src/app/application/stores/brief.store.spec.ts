@@ -149,6 +149,29 @@ describe('BriefStore', () => {
     expect(gateway.generateBrief).toHaveBeenCalledWith('acme/web', 10, 'pt-BR', true, expect.anything());
   });
 
+  it('a failed "Gerar de novo" keeps the brief and its error, and "Tentar de novo" still replaces it', async () => {
+    const generateBrief = vi
+      .fn<BriefGateway['generateBrief']>()
+      .mockRejectedValueOnce(new ActionError('brief_prompt_cut'))
+      .mockResolvedValueOnce(view({ ...brief('ready', 'New.'), createdAt: '2026-12-14T11:00:00Z' }));
+    const { gateway, store, workspace } = setup({ fetchBrief: vi.fn(async () => view(brief())), generateBrief });
+    open(workspace, 1);
+    await vi.waitFor(() => expect(store.state()?.status).toBe('ready'));
+    await store.generate(true);
+    expect(store.state()).toMatchObject({ status: 'error', failure: { code: 'brief_prompt_cut' } });
+
+    // The server announces the end of the run: the same brief is read again and the reason stays.
+    live(workspace, 'pull_request.brief_ready', 1);
+    await vi.waitFor(() => expect(gateway.fetchBrief).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.state()).toMatchObject({ status: 'error', failure: { code: 'brief_prompt_cut' } });
+    expect(store.state()?.view?.brief?.body.summary).toEqual(['Cart totals change.']);
+
+    await store.retry();
+    expect(generateBrief).toHaveBeenLastCalledWith('acme/web', 10, 'pt-BR', true, expect.anything());
+    expect(store.state()?.view?.brief?.body.summary).toEqual(['New.']);
+  });
+
   it('waits for someone else’s generation and reads the brief when it is ready', async () => {
     const fetchBrief = vi.fn<BriefGateway['fetchBrief']>().mockResolvedValueOnce(view(brief('generating'))).mockResolvedValueOnce(view(brief()));
     const { store, workspace } = setup({ fetchBrief });

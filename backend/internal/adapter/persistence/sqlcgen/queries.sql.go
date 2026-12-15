@@ -467,10 +467,10 @@ const finishBrief = `-- name: FinishBrief :execrows
 UPDATE pr_briefs
 SET status = $1, body = $2, provider = $3, model = $4,
     input_bytes = $5, trimmed = $6, error_code = $7,
-    created_at = $8, claimed_at = NULL, provider_host = $9
-WHERE pull_request_id = $10 AND head_sha = $11
-  AND owned_files_hash = $12 AND locale = $13
-  AND status = 'generating' AND run_id = $14
+    created_by = $8, created_at = $9, claimed_at = NULL, provider_host = $10
+WHERE pull_request_id = $11 AND head_sha = $12
+  AND owned_files_hash = $13 AND locale = $14
+  AND status = 'generating' AND run_id = $15
 `
 
 type FinishBriefParams struct {
@@ -481,6 +481,7 @@ type FinishBriefParams struct {
 	InputBytes     int64     `json:"input_bytes"`
 	Trimmed        bool      `json:"trimmed"`
 	ErrorCode      string    `json:"error_code"`
+	CreatedBy      string    `json:"created_by"`
 	CreatedAt      time.Time `json:"created_at"`
 	ProviderHost   string    `json:"provider_host"`
 	PullRequestID  int64     `json:"pull_request_id"`
@@ -500,6 +501,7 @@ func (q *Queries) FinishBrief(ctx context.Context, arg FinishBriefParams) (int64
 		arg.InputBytes,
 		arg.Trimmed,
 		arg.ErrorCode,
+		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.ProviderHost,
 		arg.PullRequestID,
@@ -2349,6 +2351,36 @@ func (q *Queries) RequestSyncJobCancel(ctx context.Context, arg RequestSyncJobCa
 	return result.RowsAffected()
 }
 
+const restoreBrief = `-- name: RestoreBrief :execrows
+UPDATE pr_briefs
+SET status = 'ready', claimed_at = NULL
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+  AND status = 'generating' AND run_id = $5 AND body <> ''
+`
+
+type RestoreBriefParams struct {
+	PullRequestID  int64  `json:"pull_request_id"`
+	HeadSha        string `json:"head_sha"`
+	OwnedFilesHash string `json:"owned_files_hash"`
+	Locale         string `json:"locale"`
+	RunID          string `json:"run_id"`
+}
+
+// Ends a run by putting back the ready brief it was replacing; zero rows when there was none.
+func (q *Queries) RestoreBrief(ctx context.Context, arg RestoreBriefParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreBrief,
+		arg.PullRequestID,
+		arg.HeadSha,
+		arg.OwnedFilesHash,
+		arg.Locale,
+		arg.RunID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const saveLogPosition = `-- name: SaveLogPosition :exec
 INSERT INTO log_positions (name, seq) VALUES ($1, $2)
 ON CONFLICT (name) DO UPDATE SET seq = EXCLUDED.seq
@@ -2388,8 +2420,10 @@ func (q *Queries) SetReadinessItemEvidence(ctx context.Context, arg SetReadiness
 
 const takeBriefClaim = `-- name: TakeBriefClaim :execrows
 UPDATE pr_briefs
-SET status = 'generating', body = '', provider = '', model = '', input_bytes = 0, trimmed = FALSE, provider_host = '',
-    created_by = $1, created_at = $2, error_code = '',
+SET status = 'generating', error_code = '',
+    body = CASE WHEN status = 'failed' THEN '' ELSE body END,
+    created_by = CASE WHEN status = 'failed' OR body = '' THEN $1 ELSE created_by END,
+    created_at = CASE WHEN status = 'failed' OR body = '' THEN $2 ELSE created_at END,
     run_id = $3, claimed_at = $2
 WHERE pull_request_id = $4 AND head_sha = $5
   AND owned_files_hash = $6 AND locale = $7
@@ -2400,7 +2434,7 @@ WHERE pull_request_id = $4 AND head_sha = $5
 
 type TakeBriefClaimParams struct {
 	CreatedBy      string       `json:"created_by"`
-	ClaimedAt      time.Time    `json:"claimed_at"`
+	ClaimedAt      sql.NullTime `json:"claimed_at"`
 	RunID          string       `json:"run_id"`
 	PullRequestID  int64        `json:"pull_request_id"`
 	HeadSha        string       `json:"head_sha"`
@@ -2412,6 +2446,8 @@ type TakeBriefClaimParams struct {
 
 // Compare-and-set: takes a failed row, a stale claim, or a row in also_status ('ready' to replace a
 // brief, 'failed' otherwise). A live claim, or a ready brief not replaced, is left alone (zero rows).
+// A ready brief stays on the row until FinishBrief, so RestoreBrief can put it back: a generating row
+// has a body only then.
 func (q *Queries) TakeBriefClaim(ctx context.Context, arg TakeBriefClaimParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, takeBriefClaim,
 		arg.CreatedBy,

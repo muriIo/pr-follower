@@ -539,7 +539,11 @@ type BriefStore interface {
 	// FinishBrief stores how run b.RunID ended (ready or failed) and reports whether the run still
 	// held the claim.
 	FinishBrief(ctx context.Context, b entity.Brief) (bool, error)
-	// ReleaseBrief drops run runID's claim (a cancel); another run's row is left alone.
+	// RestoreBrief ends run runID by putting back the ready brief it was replacing, and reports
+	// whether there was one; another run's row is left alone.
+	RestoreBrief(ctx context.Context, key entity.BriefKey, runID string) (bool, error)
+	// ReleaseBrief ends run runID without a brief (a cancel): the one it was replacing is restored,
+	// otherwise the row goes; another run's row is left alone.
 	ReleaseBrief(ctx context.Context, key entity.BriefKey, runID string) error
 	// RecordBriefUsage counts a finished generation once per run id.
 	RecordBriefUsage(ctx context.Context, userID uint64, runID string, at time.Time) error

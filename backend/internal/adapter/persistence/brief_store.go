@@ -64,6 +64,7 @@ func briefFromRow(row sqlcgen.PrBrief, err error) (entity.Brief, error) {
 		Status: entity.BriefStatus(row.Status), Provider: row.Provider, Model: row.Model, Host: row.ProviderHost, InputBytes: int(row.InputBytes),
 		Trimmed: row.Trimmed, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt.UTC(), ErrorCode: row.ErrorCode,
 		RunID: row.RunID, ClaimedAt: timeOrZero(row.ClaimedAt),
+		Kept: row.Status == string(entity.BriefGenerating) && row.Body != "",
 	}
 	if row.Body != "" {
 		_ = json.Unmarshal([]byte(row.Body), &b.Body) // a body this store wrote always parses
@@ -88,7 +89,7 @@ func (s *BriefStore) ClaimBrief(ctx context.Context, b entity.Brief, replace boo
 		also = string(entity.BriefReady)
 	}
 	n, err = s.q.TakeBriefClaim(ctx, sqlcgen.TakeBriefClaimParams{
-		CreatedBy: b.CreatedBy, ClaimedAt: at, RunID: b.RunID,
+		CreatedBy: b.CreatedBy, ClaimedAt: nullTime(b.ClaimedAt), RunID: b.RunID,
 		PullRequestID: int64(b.PullRequestID), HeadSha: b.HeadSHA, OwnedFilesHash: b.OwnedFilesHash, Locale: b.Locale,
 		StaleBefore: nullTime(staleBefore), AlsoStatus: also,
 	})
@@ -109,13 +110,25 @@ func (s *BriefStore) FinishBrief(ctx context.Context, b entity.Brief) (bool, err
 	}
 	n, err := s.q.FinishBrief(ctx, sqlcgen.FinishBriefParams{
 		Status: string(b.Status), Body: string(body), Provider: b.Provider, Model: b.Model, ProviderHost: b.Host, InputBytes: int64(b.InputBytes),
-		Trimmed: b.Trimmed, ErrorCode: b.ErrorCode, CreatedAt: dbTime(createdAt),
+		Trimmed: b.Trimmed, ErrorCode: b.ErrorCode, CreatedBy: b.CreatedBy, CreatedAt: dbTime(createdAt),
 		PullRequestID: int64(b.PullRequestID), HeadSha: b.HeadSHA, OwnedFilesHash: b.OwnedFilesHash, Locale: b.Locale, RunID: b.RunID,
 	})
 	return n > 0, err
 }
 
+func (s *BriefStore) RestoreBrief(ctx context.Context, key entity.BriefKey, runID string) (bool, error) {
+	// A run that was cancelled must still give its brief back (ADR-0007).
+	ctx = context.WithoutCancel(ctx)
+	n, err := s.q.RestoreBrief(ctx, sqlcgen.RestoreBriefParams{
+		PullRequestID: int64(key.PullRequestID), HeadSha: key.HeadSHA, OwnedFilesHash: key.OwnedFilesHash, Locale: key.Locale, RunID: runID,
+	})
+	return n > 0, err
+}
+
 func (s *BriefStore) ReleaseBrief(ctx context.Context, key entity.BriefKey, runID string) error {
+	if restored, err := s.RestoreBrief(ctx, key, runID); err != nil || restored {
+		return err
+	}
 	// A cancel must still release its claim: ignore the request's cancellation (ADR-0007).
 	ctx = context.WithoutCancel(ctx)
 	return s.q.ReleaseBrief(ctx, sqlcgen.ReleaseBriefParams{

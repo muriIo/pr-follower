@@ -101,6 +101,11 @@ func (s *memStore) ClaimBrief(_ context.Context, b entity.Brief, replace bool, s
 	if ok && !(cur.Status == entity.BriefFailed || (cur.Status == entity.BriefGenerating && cur.ClaimedAt.Before(staleBefore)) || (cur.Status == entity.BriefReady && replace)) {
 		return false, nil
 	}
+	if cur.Status == entity.BriefReady || cur.Kept { // the brief there is stays until the new one
+		cur.Status, cur.Kept, cur.RunID, cur.ClaimedAt = entity.BriefGenerating, true, b.RunID, b.ClaimedAt
+		s.briefs[b.BriefKey] = cur
+		return true, nil
+	}
 	b.Status, b.CreatedAt = entity.BriefGenerating, b.ClaimedAt
 	s.briefs[b.BriefKey] = b
 	return true, nil
@@ -113,12 +118,26 @@ func (s *memStore) FinishBrief(_ context.Context, b entity.Brief) (bool, error) 
 	if !ok || cur.Status != entity.BriefGenerating || cur.RunID != b.RunID {
 		return false, nil
 	}
-	b.CreatedBy = cur.CreatedBy
 	s.briefs[b.BriefKey] = b
 	return true, nil
 }
 
-func (s *memStore) ReleaseBrief(_ context.Context, k entity.BriefKey, run string) error {
+func (s *memStore) RestoreBrief(_ context.Context, k entity.BriefKey, run string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, ok := s.briefs[k]
+	if !ok || cur.Status != entity.BriefGenerating || cur.RunID != run || !cur.Kept {
+		return false, nil
+	}
+	cur.Status, cur.Kept = entity.BriefReady, false
+	s.briefs[k] = cur
+	return true, nil
+}
+
+func (s *memStore) ReleaseBrief(ctx context.Context, k entity.BriefKey, run string) error {
+	if ok, _ := s.RestoreBrief(ctx, k, run); ok {
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if cur, ok := s.briefs[k]; ok && cur.Status == entity.BriefGenerating && cur.RunID == run {
@@ -593,6 +612,68 @@ func TestBrief_CancelReleasesTheClaimAndIsNotCounted(t *testing.T) {
 	if f.model.calls() != 1 {
 		t.Fatalf("calls = %d", f.model.calls())
 	}
+}
+
+// "Gerar de novo" that ends without a brief (cancelled, refused by the provider, or its replica gone)
+// leaves the reader the one there was.
+func TestBrief_RegeneratingKeepsTheOldBriefUntilTheNewOneIsReady(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	first := func(t *testing.T) *fixture {
+		t.Helper()
+		f := newFixture(t)
+		if _, err := f.uc.Generate(ctx, ana, "acme/web", 5, "pt-BR", false); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	kept := func(t *testing.T, f *fixture) {
+		t.Helper()
+		if v, err := f.uc.Get(ctx, ana, "acme/web", 5, "pt-BR"); err != nil || v.Brief == nil || v.Brief.Status != entity.BriefReady || v.Brief.CreatedBy != "ana" || v.Brief.ErrorCode != "" {
+			t.Fatalf("the old brief is gone: %+v %v", v.Brief, err)
+		}
+	}
+	t.Run("cancelled", func(t *testing.T) {
+		f := first(t)
+		f.model.block = make(chan struct{})
+		c, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() {
+			_, err := f.uc.Generate(c, bruno, "acme/web", 5, "pt-BR", true)
+			done <- err
+		}()
+		for f.model.calls() < 2 {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v", err)
+		}
+		kept(t, f)
+	})
+	t.Run("provider failure", func(t *testing.T) {
+		f := first(t)
+		f.model.err = entity.ErrBriefProviderUnavailable
+		if _, err := f.uc.Generate(ctx, bruno, "acme/web", 5, "pt-BR", true); !errors.Is(err, entity.ErrBriefProviderUnavailable) {
+			t.Fatalf("the reader is told: %v", err)
+		}
+		kept(t, f)
+	})
+	t.Run("abandoned", func(t *testing.T) {
+		f := first(t)
+		for k, b := range f.store.briefs {
+			b.Status, b.Kept, b.RunID, b.ClaimedAt = entity.BriefGenerating, true, "another-replica", t0.Add(-time.Hour)
+			f.store.briefs[k] = b
+		}
+		kept(t, f)
+		before := f.model.calls()
+		if v, err := f.uc.Generate(ctx, bruno, "acme/web", 5, "pt-BR", false); err != nil || v.Brief.CreatedBy != "ana" || f.model.calls() != before {
+			t.Fatalf("a brief there is costs nothing: %+v %v", v.Brief, err)
+		}
+		if v, err := f.uc.Generate(ctx, bruno, "acme/web", 5, "pt-BR", true); err != nil || v.Brief.CreatedBy != "bruno" || f.model.calls() != before+1 {
+			t.Fatalf("\"Gerar de novo\" takes over: %+v %v", v.Brief, err)
+		}
+	})
 }
 
 // A slow provider call may still be running: taking its claim would pay for the brief twice. Past

@@ -168,6 +168,8 @@ type Brief struct {
 	ErrorCode string
 	RunID     string
 	ClaimedAt time.Time
+	// Kept: Status is generating, and the rest is still the ready brief this run would replace.
+	Kept bool
 }
 
 // BriefOptout is a repository whose team turned briefs off.

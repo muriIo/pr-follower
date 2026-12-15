@@ -317,13 +317,25 @@ func (uc *UseCase) abandoned(b entity.Brief) bool {
 	return b.Status == entity.BriefGenerating && b.ClaimedAt.Before(uc.d.Now().UTC().Add(-claimStale))
 }
 
+// settled reads an abandoned generation as it would have ended: the brief it was replacing is still
+// there, otherwise it failed.
+func (uc *UseCase) settled(b entity.Brief) entity.Brief {
+	if !uc.abandoned(b) {
+		return b
+	}
+	if b.Kept {
+		b.Status, b.Kept = entity.BriefReady, false
+	} else {
+		b.Status, b.ErrorCode = entity.BriefFailed, "brief_provider_unavailable"
+	}
+	return b
+}
+
 func (uc *UseCase) briefView(ctx context.Context, t target, b entity.Brief) (*BriefView, error) {
+	b = uc.settled(b)
 	v := &BriefView{
 		Status: b.Status, Body: b.Body, HeadSHA: b.HeadSHA, Provider: b.Provider, Model: b.Model, Host: b.Host, InputBytes: b.InputBytes,
 		Trimmed: b.Trimmed, CreatedBy: b.CreatedBy, CreatedAt: b.CreatedAt, ErrorCode: b.ErrorCode,
-	}
-	if uc.abandoned(b) {
-		v.Status, v.ErrorCode = entity.BriefFailed, "brief_provider_unavailable"
 	}
 	if b.Status != entity.BriefReady {
 		return v, nil
@@ -383,7 +395,8 @@ func (uc *UseCase) Generate(ctx context.Context, user entity.User, fullName stri
 		return View{}, err
 	}
 	if existing, err := uc.d.Store.GetBrief(ctx, t.key); err == nil {
-		if (existing.Status == entity.BriefGenerating && !uc.abandoned(existing)) || (existing.Status == entity.BriefReady && !replace) {
+		existing = uc.settled(existing)
+		if existing.Status == entity.BriefGenerating || (existing.Status == entity.BriefReady && !replace) {
 			return uc.viewOf(ctx, t, existing)
 		}
 	} else if !errors.Is(err, entity.ErrNotFound) {
@@ -461,7 +474,8 @@ func (uc *UseCase) viewOf(ctx context.Context, t target, b entity.Brief) (View, 
 }
 
 // generate runs a claimed generation to its end. A cancel or a GitHub failure releases the claim
-// (nothing was spent); a provider failure is stored as a failed brief with its code.
+// (nothing was spent); a provider failure is stored as a failed brief with its code. Either way a
+// brief that was being replaced stays.
 func (uc *UseCase) generate(ctx context.Context, user entity.User, t target, runID string) (entity.Brief, error) {
 	prompt, err := uc.buildPrompt(ctx, user, t)
 	if err == nil {
@@ -487,7 +501,11 @@ func (uc *UseCase) generate(ctx context.Context, user entity.User, t target, run
 		if b.ErrorCode == "" {
 			b.ErrorCode = "brief_provider_unavailable"
 		}
-		if _, ferr := uc.d.Store.FinishBrief(store, b); ferr != nil {
+		restored, ferr := uc.d.Store.RestoreBrief(store, t.key, runID)
+		if ferr == nil && !restored {
+			_, ferr = uc.d.Store.FinishBrief(store, b)
+		}
+		if ferr != nil {
 			slog.Warn("brief: storing a failed brief failed", "err", ferr)
 		}
 		// A refused key or a missing model moves the provider state at once.

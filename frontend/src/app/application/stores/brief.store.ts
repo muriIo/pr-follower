@@ -135,7 +135,7 @@ export class BriefStore {
     this.state.set({ ...run.before, status: 'ready', failure: null });
   }
 
-  /** "Tentar de novo": a failed brief is replaced; a failed request is sent again. */
+  /** "Tentar de novo": the brief there is, failed or not, is replaced; a failed request is sent again. */
   async retry(): Promise<void> {
     const current = this.state();
     if (!current) {
@@ -145,7 +145,7 @@ export class BriefStore {
       this.refetch();
       return;
     }
-    await this.generate(current.view?.brief?.status === 'failed');
+    await this.generate(!!current.view?.brief);
   }
 
   async loadSetting(repoId: number): Promise<void> {
@@ -223,6 +223,10 @@ export class BriefStore {
       });
       if (controller.signal.aborted || this.run) {
         return;
+      }
+      const now = this.state();
+      if (now?.prId === prId && now.status === 'error' && view.brief?.status === 'ready' && view.brief.createdAt === now.view?.brief?.createdAt) {
+        return; // "Gerar de novo" failed and the old brief was kept: the reason stays beside it
       }
       this.state.set({ prId, status: view.brief?.status === 'generating' ? 'generating' : 'ready', view, failure: null });
     } catch (error: unknown) {

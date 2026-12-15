@@ -62,7 +62,7 @@ func TestBriefStore_OneClaimPerKeyUntilItGoesStaleOrIsReplaced(t *testing.T) {
 				t.Fatalf("a run that lost its claim cannot finish it: %v %v", done, err)
 			}
 			done, err := store.FinishBrief(ctx, entity.Brief{BriefKey: key, RunID: "r3", Status: entity.BriefReady, Body: body,
-				Provider: "anthropic", Model: "m", Host: "gw.acme.internal", InputBytes: 42, Trimmed: true, CreatedAt: t0.Add(4 * time.Minute)})
+				Provider: "anthropic", Model: "m", Host: "gw.acme.internal", InputBytes: 42, Trimmed: true, CreatedBy: "ana", CreatedAt: t0.Add(4 * time.Minute)})
 			if err != nil || !done {
 				t.Fatalf("the holder finishes: %v %v", done, err)
 			}
@@ -85,8 +85,8 @@ func TestBriefStore_OneClaimPerKeyUntilItGoesStaleOrIsReplaced(t *testing.T) {
 			if err := store.ReleaseBrief(ctx, key, "r5"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := store.GetBrief(ctx, key); !errors.Is(err, entity.ErrNotFound) {
-				t.Fatalf("a cancelled generation releases its claim: %v", err)
+			if back, err := store.GetBrief(ctx, key); err != nil || back.Status != entity.BriefReady || !back.CreatedAt.Equal(t0.Add(4*time.Minute)) {
+				t.Fatalf("a cancelled \"Gerar de novo\" leaves the brief there was: %+v %v", back, err)
 			}
 		})
 	}
@@ -118,6 +118,106 @@ func TestBriefStore_FailedBriefIsClaimedAgainAndLatestFindsAnyHead(t *testing.T)
 			}
 			if _, err := store.LatestBrief(ctx, prID, "h", "pt-BR"); !errors.Is(err, entity.ErrNotFound) {
 				t.Fatalf("another locale has none: %v", err)
+			}
+		})
+	}
+}
+
+// "Gerar de novo" must not cost the reader the brief there is: it stays on the row until the new
+// one is stored, whoever takes the claim over and however the run ends.
+func TestBriefStore_ABriefBeingReplacedIsKeptUntilTheNewOneIsStored(t *testing.T) {
+	for name, db := range syncJobDatabases(t) {
+		t.Run(name, func(t *testing.T) {
+			store := persistence.NewBriefStore(db)
+			ctx := context.Background()
+			_, prID := briefPR(t, db)
+			key := entity.BriefKey{PullRequestID: prID, HeadSHA: "sha1", OwnedFilesHash: "h", Locale: "pt-BR"}
+			t0 := time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC)
+			claim := func(run, by string, at time.Time, replace bool) {
+				t.Helper()
+				if ok, err := store.ClaimBrief(ctx, entity.Brief{BriefKey: key, RunID: run, CreatedBy: by, ClaimedAt: at}, replace, at.Add(-time.Minute)); err != nil || !ok {
+					t.Fatalf("claim %s: %v %v", run, ok, err)
+				}
+			}
+			finish := func(run, by, text string, status entity.BriefStatus, at time.Time) {
+				t.Helper()
+				if ok, err := store.FinishBrief(ctx, entity.Brief{BriefKey: key, RunID: run, CreatedBy: by, Status: status, Body: entity.BriefBody{Summary: []string{text}},
+					Provider: "openai", Model: "m", Host: "ollama", InputBytes: 42, Trimmed: true, CreatedAt: at}); err != nil || !ok {
+					t.Fatalf("finish %s: %v %v", run, ok, err)
+				}
+			}
+			restore := func(run string) bool {
+				t.Helper()
+				ok, err := store.RestoreBrief(ctx, key, run)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return ok
+			}
+
+			claim("r1", "ana", t0, false)
+			if got, _ := store.GetBrief(ctx, key); got.Kept {
+				t.Fatal("a first generation replaces nothing")
+			}
+			if restore("r1") {
+				t.Fatal("a first generation has nothing to restore")
+			}
+			finish("r1", "ana", "first", entity.BriefReady, t0)
+
+			claim("r2", "bruno", t0.Add(time.Hour), true)
+			claim("r3", "carla", t0.Add(2*time.Hour), true) // r2's replica went away
+			if got, _ := store.GetBrief(ctx, key); got.Status != entity.BriefGenerating || !got.Kept || got.Body.Summary[0] != "first" {
+				t.Fatalf("while replacing: %+v", got)
+			}
+			if restore("r2") {
+				t.Fatal("a run that lost its claim restores nothing")
+			}
+			if !restore("r3") {
+				t.Fatal("the holder puts the brief back")
+			}
+			got, err := store.GetBrief(ctx, key)
+			if err != nil || got.Status != entity.BriefReady || got.Kept || got.Body.Summary[0] != "first" || got.CreatedBy != "ana" || !got.CreatedAt.Equal(t0) ||
+				got.Provider != "openai" || got.Model != "m" || got.Host != "ollama" || got.InputBytes != 42 || !got.Trimmed || got.ErrorCode != "" {
+				t.Fatalf("restored: %+v %v", got, err)
+			}
+
+			claim("r4", "bruno", t0.Add(3*time.Hour), true)
+			finish("r4", "bruno", "second", entity.BriefReady, t0.Add(3*time.Hour))
+			if got, _ := store.GetBrief(ctx, key); got.Body.Summary[0] != "second" || got.CreatedBy != "bruno" {
+				t.Fatalf("replaced: %+v", got)
+			}
+		})
+	}
+}
+
+// Only a ready brief is worth keeping: a failed one, or nothing, leaves no row behind.
+func TestBriefStore_ReleasingAFirstOrFailedGenerationLeavesNothing(t *testing.T) {
+	for name, db := range syncJobDatabases(t) {
+		t.Run(name, func(t *testing.T) {
+			store := persistence.NewBriefStore(db)
+			ctx := context.Background()
+			_, prID := briefPR(t, db)
+			t0 := time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC)
+			for _, failedBefore := range []bool{false, true} {
+				key := entity.BriefKey{PullRequestID: prID, HeadSHA: fmt.Sprint(failedBefore), OwnedFilesHash: "h", Locale: "pt-BR"}
+				run := func(id string) {
+					if ok, err := store.ClaimBrief(ctx, entity.Brief{BriefKey: key, RunID: id, ClaimedAt: t0}, false, t0); err != nil || !ok {
+						t.Fatalf("claim: %v %v", ok, err)
+					}
+				}
+				if failedBefore {
+					run("a")
+					if _, err := store.FinishBrief(ctx, entity.Brief{BriefKey: key, RunID: "a", Status: entity.BriefFailed, ErrorCode: "brief_key_refused", CreatedAt: t0}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				run("b")
+				if err := store.ReleaseBrief(ctx, key, "b"); err != nil {
+					t.Fatal(err)
+				}
+				if got, err := store.GetBrief(ctx, key); !errors.Is(err, entity.ErrNotFound) {
+					t.Fatalf("failed before %v: %+v %v", failedBefore, got, err)
+				}
 			}
 		})
 	}
