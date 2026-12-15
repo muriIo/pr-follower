@@ -50,6 +50,9 @@ services:
       BRIEF_API_KEY: ${BRIEF_API_KEY:-}   # secret: the provider's API key
       BRIEF_MODEL: ${BRIEF_MODEL:-}
       BRIEF_BASE_URL: ${BRIEF_BASE_URL:-}
+      BRIEF_DAILY_LIMIT_PER_USER: ${BRIEF_DAILY_LIMIT_PER_USER:-} # 30 when empty
+      BRIEF_MAX_INPUT_BYTES: ${BRIEF_MAX_INPUT_BYTES:-}           # 200000 when empty
+      BOT_REVIEWS_ENABLED: ${BOT_REVIEWS_ENABLED:-} # optional: review bots' findings in the drawer; on when empty
     volumes:
       - ./secrets/github-app.pem:/run/secrets/github-app.pem:ro # readable by UID 10001
       # - ./secrets/db-ca.pem:/run/secrets/db-ca.pem:ro          # managed Postgres with sslmode=verify-full
