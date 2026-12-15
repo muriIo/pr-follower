@@ -1,0 +1,199 @@
+package anthropic_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/murilo/pr-follower/backend/internal/adapter/briefmodel/anthropic"
+	"github.com/murilo/pr-follower/backend/internal/domain/entity"
+	"github.com/murilo/pr-follower/backend/internal/infrastructure/resilience"
+)
+
+// Bodies replay the shapes the Messages and Models APIs answer with (docs.anthropic.com, 2026-12).
+const (
+	modelBody   = `{"type":"model","id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","created_at":"2026-10-01T00:00:00Z"}`
+	messageBody = `{"id":"msg_01","type":"message","role":"assistant","model":"claude-sonnet-5-5","stop_reason":"end_turn",
+		"content":[{"type":"text","text":"{\"summary\":[\"ok\"]}"}],"usage":{"input_tokens":10,"output_tokens":5}}`
+	refusalBody = `{"id":"msg_02","type":"message","role":"assistant","model":"claude-sonnet-5-5","stop_reason":"refusal",
+		"content":[],"usage":{"input_tokens":10,"output_tokens":0}}`
+	authError      = `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_1"}`
+	permError      = `{"type":"error","error":{"type":"permission_error","message":"key cannot use this model"}}`
+	notFoundError  = `{"type":"error","error":{"type":"not_found_error","message":"model: claude-nope"}}`
+	rateError      = `{"type":"error","error":{"type":"rate_limit_error","message":"rate limited"}}`
+	overloadError  = `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`
+	invalidRequest = `{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long"}}`
+)
+
+// sentKey: the SDK sends the key as a Bearer token (x-api-key in older releases).
+func sentKey(r *http.Request) bool {
+	return r.Header.Get("Authorization") == "Bearer sk-ant-test" || r.Header.Get("x-api-key") == "sk-ant-test"
+}
+
+func fastBackoff() resilience.BackoffConfig {
+	return resilience.BackoffConfig{BaseDelay: time.Millisecond, MaxDelay: 2 * time.Millisecond, MaxAttempts: 3,
+		SleepFunc: func(context.Context, time.Duration) error { return nil }}
+}
+
+func newModel(server *httptest.Server) *anthropic.Model {
+	return anthropic.New(anthropic.Config{
+		APIKey: "sk-ant-test", Model: "claude-sonnet-5-5", BaseURL: server.URL, HTTPClient: server.Client(), Backoff: fastBackoff(),
+	})
+}
+
+func TestProbe_EachOutcome(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   error
+	}{
+		{"ready", 200, modelBody, nil},
+		{"key refused", 401, authError, entity.ErrBriefKeyRefused},
+		{"key without access", 403, permError, entity.ErrBriefKeyRefused},
+		{"model not found", 404, notFoundError, entity.ErrBriefModelNotFound},
+		{"down", 500, `{"type":"error","error":{"type":"api_error","message":"boom"}}`, entity.ErrBriefProviderUnavailable},
+		{"overloaded", 529, overloadError, entity.ErrBriefProviderUnavailable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/v1/models/claude-sonnet-5-5" || !sentKey(r) {
+					t.Errorf("probe: %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(c.status)
+				_, _ = w.Write([]byte(c.body))
+			}))
+			defer server.Close()
+			err := newModel(server).Probe(context.Background())
+			if (c.want == nil) != (err == nil) || (c.want != nil && !errors.Is(err, c.want)) {
+				t.Fatalf("Probe() = %v, want %v", err, c.want)
+			}
+			if err != nil && strings.Contains(err.Error(), "sk-ant-test") {
+				t.Fatal("an error never shows the key")
+			}
+		})
+	}
+}
+
+func TestProbe_Unreachable(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+	if err := newModel(server).Probe(context.Background()); !errors.Is(err, entity.ErrBriefProviderUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestBrief_SendsThePromptAndReturnsTheText(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		var body struct {
+			Model     string `json:"model"`
+			MaxTokens int    `json:"max_tokens"`
+			System    []struct {
+				Text string `json:"text"`
+			} `json:"system"`
+			Messages []struct {
+				Role    string `json:"role"`
+				Content []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"messages"`
+			Tools []any `json:"tools"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Model != "claude-sonnet-5-5" || body.MaxTokens != 4000 || body.System[0].Text != "sys" ||
+			body.Messages[0].Role != "user" || body.Messages[0].Content[0].Text != "usr" || len(body.Tools) != 0 {
+			t.Errorf("request body = %+v", body)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(messageBody))
+	}))
+	defer server.Close()
+	got, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "sys", User: "usr", MaxOutputTokens: 4000})
+	if err != nil || got.Text != `{"summary":["ok"]}` {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestBrief_RetriesOnlyWhatTheProviderSaysToRetry(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if calls.Add(1) == 1 {
+			w.Header().Set("retry-after", "1")
+			w.WriteHeader(429)
+			_, _ = w.Write([]byte(rateError))
+			return
+		}
+		_, _ = w.Write([]byte(messageBody))
+	}))
+	defer server.Close()
+	if _, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10}); err != nil {
+		t.Fatalf("a rate limit with retry-after is retried: %v", err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("calls = %d", calls.Load())
+	}
+}
+
+func TestBrief_RateLimitedPastRetriesSaysWhen(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("retry-after", "30")
+		w.WriteHeader(529)
+		_, _ = w.Write([]byte(overloadError))
+	}))
+	defer server.Close()
+	_, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	var retry *entity.BriefRetryError
+	if !errors.As(err, &retry) || time.Until(retry.RetryAt) < 20*time.Second {
+		t.Fatalf("err = %v, want a retry time from retry-after", err)
+	}
+}
+
+func TestBrief_MapsFailures(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		status int
+		body   string
+		want   error
+	}{
+		{401, authError, entity.ErrBriefKeyRefused},
+		{404, notFoundError, entity.ErrBriefModelNotFound},
+		{400, invalidRequest, entity.ErrBriefProviderUnavailable},
+		{200, refusalBody, entity.ErrBriefProviderUnavailable},
+	}
+	for _, c := range cases {
+		var calls atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			calls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(c.status)
+			_, _ = w.Write([]byte(c.body))
+		}))
+		_, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+		server.Close()
+		if !errors.Is(err, c.want) {
+			t.Errorf("%d: err = %v, want %v", c.status, err, c.want)
+		}
+		if calls.Load() != 1 {
+			t.Errorf("%d: a failure the provider did not ask to retry is not repeated (calls = %d)", c.status, calls.Load())
+		}
+	}
+}

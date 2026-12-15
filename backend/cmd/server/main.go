@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/murilo/pr-follower/backend/internal/adapter/analyzer/blastradius"
 	"github.com/murilo/pr-follower/backend/internal/adapter/analyzer/nodejs"
+	anthropicbrief "github.com/murilo/pr-follower/backend/internal/adapter/briefmodel/anthropic"
 	"github.com/murilo/pr-follower/backend/internal/adapter/crypto"
 	"github.com/murilo/pr-follower/backend/internal/adapter/github"
 	httpadapter "github.com/murilo/pr-follower/backend/internal/adapter/http"
@@ -21,7 +24,9 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/adapter/notifychannel/panel"
 	"github.com/murilo/pr-follower/backend/internal/adapter/persistence"
 	"github.com/murilo/pr-follower/backend/internal/adapter/sse"
+	"github.com/murilo/pr-follower/backend/internal/domain/entity"
 	"github.com/murilo/pr-follower/backend/internal/domain/port"
+	"github.com/murilo/pr-follower/backend/internal/domain/service"
 	"github.com/murilo/pr-follower/backend/internal/infrastructure/config"
 	"github.com/murilo/pr-follower/backend/internal/infrastructure/database"
 	"github.com/murilo/pr-follower/backend/internal/infrastructure/resilience"
@@ -29,6 +34,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/usecase/action"
 	"github.com/murilo/pr-follower/backend/internal/usecase/auth"
 	"github.com/murilo/pr-follower/backend/internal/usecase/botfindings"
+	"github.com/murilo/pr-follower/backend/internal/usecase/brief"
 	"github.com/murilo/pr-follower/backend/internal/usecase/changedfiles"
 	"github.com/murilo/pr-follower/backend/internal/usecase/codeowners"
 	"github.com/murilo/pr-follower/backend/internal/usecase/dependabot"
@@ -42,10 +48,16 @@ import (
 )
 
 func main() {
+	checkConfig := flag.Bool("check-config", false, "check the configuration (and probe the AI brief provider), print a report and exit non-zero on any error")
+	flag.Parse()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	cfg, err := config.LoadFromEnv()
+	if *checkConfig {
+		os.Exit(runCheckConfig(ctx, cfg, err))
+	}
 	if err != nil {
 		slog.Error("failed to load configuration", "err", err)
 		os.Exit(1)
@@ -128,6 +140,8 @@ func main() {
 	var pushUC *webhook.PushIngestUseCase
 	// The repository readiness checklist; nil without sign-in (it reads GitHub with user tokens, or the app's).
 	var readinessUC *readiness.UseCase
+	// "Brief me"; nil without sign-in. Off (no provider) or misconfigured, it still answers and says so.
+	var briefUC *brief.UseCase
 	triageOpts := []triage.Option{triage.WithCheckRuns(prRepo), triage.WithAnalysisFailures(prRepo)}
 	if cfg.GitHubLoginConfigured() {
 		authUC = auth.NewUseCase(auth.Deps{
@@ -177,6 +191,7 @@ func main() {
 		triageOpts = append(triageOpts, triage.WithMergeStateRefresh(authUC, userAPI))
 		pushUC = webhook.NewPushIngestUseCase(repoRepo, codeowners.NewUseCase(repoRepo, userAPI, authUC, repoRepo, installations, sseHub),
 			webhook.WithReadinessRequester(readinessUC))
+		briefUC = startBriefs(ctx, cfg, db, authUC, userAPI, repoRepo, prRepo, userRepo, readinessStore, sseHub)
 		actionUC = action.NewUseCase(action.Deps{
 			PRs: prRepo, Repos: repoRepo, Users: userRepo, Tokens: authUC,
 			GitHub: ghGateway, State: userAPI, Reviews: prRepo, Pub: sseHub,
@@ -214,6 +229,7 @@ func main() {
 		Database:       db,
 		Notifications:  notifications,
 		ReadinessUC:    readinessUC,
+		BriefUC:        briefUC,
 	})
 
 	router := server.NewChiRouter(handler, cfg.AllowedOrigin)
@@ -366,4 +382,123 @@ func startNotifications(ctx context.Context, cfg *config.Config, db *sql.DB, hub
 		}
 	}()
 	return center
+}
+
+// briefTick is how often each replica looks whether the provider probe is due (the probe itself
+// runs every 30 minutes, on one replica at a time).
+const briefTick = time.Minute
+
+// newBriefModel builds the configured provider's adapter: nil when briefs are off or misconfigured
+// (ADR-0018: a wrong setting turns briefs off; it never stops the server).
+func newBriefModel(s config.BriefSettings) port.BriefModel {
+	if s.State() != entity.BriefStateUnchecked {
+		return nil
+	}
+	switch s.Provider {
+	case string(entity.BriefProviderAnthropic):
+		return anthropicbrief.New(anthropicbrief.Config{
+			APIKey: s.APIKey, Model: s.Model, BaseURL: s.BaseURL, Backoff: resilience.DefaultBackoffConfig(),
+		})
+	}
+	return nil
+}
+
+// briefHost is where briefs go: the gateway's host, or the provider's own API host.
+func briefHost(s config.BriefSettings) string {
+	if host := s.BaseURLHost(); host != "" {
+		return host
+	}
+	if s.Provider == string(entity.BriefProviderAnthropic) {
+		return anthropicbrief.DefaultHost
+	}
+	return ""
+}
+
+func briefSettings(s config.BriefSettings) brief.Settings {
+	return brief.Settings{
+		Provider: s.Provider, Model: s.Model, Host: briefHost(s), KeyHint: s.KeyHint(),
+		Fingerprint: service.BriefFingerprint(s.Provider, s.Model, s.BaseURL, s.APIKey),
+		State:       s.State(), Problems: s.ProblemCodes(), DailyLimit: s.DailyLimitPerUser, MaxInputBytes: s.MaxInputBytes,
+	}
+}
+
+// startBriefs builds "Brief me" and starts its provider probe, logging once which provider, model,
+// host and key (its last four characters) briefs use and their state.
+func startBriefs(ctx context.Context, cfg *config.Config, db *sql.DB, tokens port.UserTokenSource, userAPI *github.UserClient,
+	repos *persistence.RepositoryRepository, prs *persistence.PullRequestRepository, users *persistence.UserRepository,
+	readinessStore *persistence.ReadinessStore, hub *sse.Hub,
+) *brief.UseCase {
+	store := persistence.NewBriefStore(db)
+	host, _ := os.Hostname()
+	deps := brief.Deps{
+		Settings: briefSettings(cfg.Brief), Status: store, Store: store, Tokens: tokens, Follows: repos, Users: users,
+		PRs: prs, ChangedFiles: prs, Reviews: prs, Readiness: readinessStore,
+		Files: userAPI, Conversation: userAPI, RuleFiles: userAPI, Events: hub,
+		ReplicaID: fmt.Sprintf("%s-%d", host, os.Getpid()),
+	}
+	if model := newBriefModel(cfg.Brief); model != nil {
+		deps.Model = model
+	}
+	for _, p := range cfg.Brief.Problems {
+		slog.Warn("brief: configuration problem", "variable", p.Variable, "code", p.Code, "warning", p.Warning, "fix", p.Message)
+	}
+	uc := brief.New(deps)
+	go func() { // stops with the server
+		if err := uc.ProbeIfDue(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("brief: probing the provider failed", "err", err)
+		}
+		st, _ := uc.Status(ctx)
+		slog.Info("brief:", "provider", st.Provider, "model", st.Model, "host", st.Host, "key", cfg.Brief.KeyHint(),
+			"state", st.State, "problems", st.Problems)
+		uc.RunProbes(ctx, briefTick)
+	}()
+	return uc
+}
+
+// runCheckConfig is `server -check-config`: the configuration's load error, every AI brief setting
+// problem with its fix, and a live probe of the provider. Devops runs it before rolling out a key.
+func runCheckConfig(ctx context.Context, cfg *config.Config, loadErr error) int {
+	failed := false
+	if loadErr != nil {
+		fmt.Printf("ERROR configuration: %v\n", loadErr)
+		return 1
+	}
+	b := cfg.Brief
+	for _, p := range b.Problems {
+		level := "ERROR"
+		if p.Warning {
+			level = "WARN "
+		} else {
+			failed = true
+		}
+		fmt.Printf("%s %s (%s): %s\n", level, p.Variable, p.Code, p.Message)
+	}
+	state := b.State()
+	if model := newBriefModel(b); model != nil {
+		probeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		err := model.Probe(probeCtx)
+		if s, ok := entity.BriefStateOf(err); ok {
+			state = s
+		} else {
+			state = entity.BriefStateUnreachable
+		}
+		if err != nil {
+			failed = true
+			fmt.Printf("ERROR probe: %v\n", err)
+		}
+	}
+	fmt.Printf("brief: provider=%s model=%s host=%s key=%s state=%s\n", orDash(b.Provider), orDash(b.Model), orDash(briefHost(b)), orDash(b.KeyHint()), state)
+	if failed {
+		return 1
+	}
+	fmt.Println("configuration OK")
+	return 0
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
