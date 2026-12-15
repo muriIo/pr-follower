@@ -92,6 +92,20 @@ const (
 	TurnStateApprovedByMe     TurnState = "APPROVED_BY_ME"
 	TurnStateSnoozed          TurnState = "SNOOZED"
 	TurnStateMergedOrClosed   TurnState = "MERGED_OR_CLOSED"
+	// TurnStateAuthoredByMe: the reader wrote the PR, so it is never theirs to review.
+	TurnStateAuthoredByMe TurnState = "AUTHORED_BY_ME"
+)
+
+// AuthorTurnReason is why a PR its author wrote is back in their hands. The reasons are listed
+// most pressing first.
+type AuthorTurnReason string
+
+const (
+	AuthorTurnChangesRequested  AuthorTurnReason = "changes_requested"
+	AuthorTurnReviewerCommented AuthorTurnReason = "reviewer_commented"
+	AuthorTurnCIFailed          AuthorTurnReason = "ci_failed"
+	AuthorTurnConflicts         AuthorTurnReason = "conflicts"
+	AuthorTurnReadyToMerge      AuthorTurnReason = "ready_to_merge"
 )
 
 type SnoozeCondition string
@@ -261,7 +275,9 @@ type UserPRState struct {
 	SnoozedUntilCondition SnoozeCondition `json:"snoozed_until_condition,omitempty"`
 	SnoozedAtSHA          string          `json:"snoozed_at_sha,omitempty"`
 	OwnedFilesChanged     []ChangedFile   `json:"owned_files_changed"`
-	UpdatedAt             time.Time       `json:"updated_at"`
+	// AuthorTurn is why a PR the user wrote is back in their hands; derived on read, never stored.
+	AuthorTurn []AuthorTurnReason `json:"author_turn,omitempty"`
+	UpdatedAt  time.Time          `json:"updated_at"`
 }
 
 func (s UserPRState) IsSnoozedFor(headSHA string, ciStatus CIStatus) bool {

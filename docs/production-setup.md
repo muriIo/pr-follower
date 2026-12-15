@@ -156,14 +156,16 @@ The server does not need to exist yet. GitHub sends a `ping` the moment the app 
 | Permission | Access | Used for |
 |---|---|---|
 | Pull requests | Read & write | Read PRs, their files and reviews; approve; `@dependabot` comments. |
-| Contents | Read & write | Merge (write); CODEOWNERS, lockfiles and tarballs (read). |
+| Contents | Read & write | Merge (write); CODEOWNERS, lockfiles and tarballs (read); the file tree the readiness checklist scans (read). |
 | Checks | Read-only | Check runs (CI). |
 | Commit statuses | Read-only | Legacy statuses (Jenkins, Vercel). |
-| Metadata | Read-only | Mandatory; set automatically. |
+| Metadata | Read-only | Mandatory; set automatically. Also lets the readiness checklist read a branch's protection and rulesets. |
 
 **Organization permissions:** Members *Read-only*, to read the user's teams for team entries in CODEOWNERS and, when `ALLOWED_GITHUB_ORGS` is set, to check that a user belongs to your organization (§13.11). **Account permissions:** none.
 
 Approve, merge and comment use the signed-in user's own token, so they are limited by these permissions *and* by what that user may do on the repository.
+
+The repository readiness checklist needs nothing beyond this table: no extra permission, event or environment variable.
 
 ### 4.6 Events
 
@@ -173,7 +175,7 @@ Subscribe to exactly these. Each event's checkbox appears only once its permissi
 |---|---|
 | Pull request | Opens, updates, closes and merges PRs; reads their changed files; schedules the Dependabot analysis. |
 | Pull request review | Stores reviews, which decide "approved by me", "teammate approved" and "waiting on author". |
-| Push | Re-reads CODEOWNERS when a push to the default branch touches it. |
+| Push | Re-reads CODEOWNERS when a push to the default branch touches it, and queues a new readiness check when it touches a file the checklist looks at (or GitHub truncated the push). |
 | Status | Legacy commit statuses, listed beside check runs. |
 | Check run | CI state of each check. |
 
@@ -225,6 +227,13 @@ On the app's **General** page:
 | `PORT` | no | `8080` | Default. |
 | `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` | no | `25` / `10` | Defaults. Values that are not positive numbers fall back to them. |
 | `ALLOWED_GITHUB_ORGS` | no | `acme` or `acme,acme-labs` | Comma-separated organization logins, case-insensitive. Set: only members (public or private) of at least one of them can sign in, and users who leave lose their access within 15 minutes (§13.11). Unset or empty: sign-in is open to every GitHub account. Needs `GITHUB_APP_ID` and the key: without them the API refuses to start. |
+| `BOT_REVIEWS_ENABLED` | no | `false` | Review bots' findings in the PR drawer (§13.12). On when unset; `false`, `0`, `off` or `no` turns them off. |
+| `BRIEF_PROVIDER` | no | `anthropic` | "Brief me", AI briefs in the PR drawer (§13.13). Off when unset. `anthropic` (Anthropic's API), `openai` (any OpenAI-compatible Chat Completions API: OpenAI, a LiteLLM gateway, a self-hosted vLLM or Ollama), `opencode` (OpenCode's pay-as-you-go models) or `gemini` (Google's Gemini API, on a paid project). |
+| `BRIEF_API_KEY` | with a provider | `sk-ant-...` | Secret. The provider's API key. Logged only as its last four characters. Optional for `openai` when `BRIEF_BASE_URL` is localhost, a private address or an internal host name (a single label such as `ollama`, `*.svc.cluster.local`, `*.internal`), for a self-hosted server that takes no key. |
+| `BRIEF_MODEL` | `openai`, `opencode`: yes | `claude-sonnet-5-5` | The model briefs use. `anthropic` defaults to `claude-sonnet-5-5` and `gemini` to `gemini-3.8-flash`; `openai` has no default: use the id the server's `GET /models` lists. `opencode` has none either: use the id of a paid chat model from `https://opencode.ai/inference/v1/models`, such as `kimi-k3`. |
+| `BRIEF_BASE_URL` | `openai`: yes | `https://api.openai.com/v1` | For `openai`, the API root with `/v1` (`https://api.openai.com/v1`, `http://localhost:11434/v1` for Ollama). For `anthropic` and `gemini`, an optional gateway that speaks their API. Leave it unset for `opencode`, which has one address (setting it is reported as a problem). `https`, or `http` only to localhost, a private address or an internal host name (a single label such as `ollama`, `*.svc.cluster.local`, `*.internal`). Redirects are not followed, so give the final address. |
+| `BRIEF_DAILY_LIMIT_PER_USER` | no | `30` | Briefs each user may generate per 24 hours (1 to 10000). Reading a brief someone already made is free. |
+| `BRIEF_MAX_INPUT_BYTES` | no | `200000` | The most prompt one brief sends (10000 to 4000000); larger diffs are cut, largest first, and the brief says so. |
 
 Variables marked **Secret** go in the secret manager; the rest is plain configuration and can live beside it in a non-secret store (a ConfigMap on Kubernetes, `deploy/kubernetes/api.yaml` reads `pr-follower-config` when it exists). The API reads all of them once, at start: after changing one, restart it (§13.4).
 
@@ -245,6 +254,11 @@ TOKEN_ENCRYPTION_KEY=...
 ALLOWED_ORIGIN=https://app.example.com
 # Optional: only members of these GitHub organizations can sign in (§13.11)
 ALLOWED_GITHUB_ORGS=acme
+# Optional: hide review bots' findings in the PR drawer (§13.12); on when unset
+# BOT_REVIEWS_ENABLED=false
+# Optional: AI briefs in the PR drawer (§13.13); off when unset. The key is a secret.
+# BRIEF_PROVIDER=anthropic
+# BRIEF_API_KEY=sk-ant-...
 ```
 
 One variable per line, unquoted, with no spaces around `=`.
@@ -656,6 +670,40 @@ By default anyone with a GitHub account can sign in (ADR-0010); what they see is
 
 To turn it off, unset `ALLOWED_GITHUB_ORGS` and restart: sign-in is open again and the sweep stops. Revoked follows are not restored; users import their repositories again.
 
+### 13.12 Review bots' findings in the drawer
+
+The PR drawer has a **Revisões de bots** section: what review bots (CodeRabbit, Copilot, Claude, CodeQL and other GitHub App accounts) flagged on the PR, condensed to one line each, open findings on the reader's own CODEOWNERS files first, with whether the author resolved each. It is on by default because it needs nothing new: each drawer open makes one GitHub GraphQL call with the reader's own token (*Pull requests: read*, already granted), nothing is stored, and nothing is sent anywhere but GitHub. No webhook subscription or permission changes.
+
+The panel shows each bot's avatar from `avatars.githubusercontent.com`; a browser or proxy that blocks it gets a generic bot icon instead. A Content-Security-Policy on the panel must allow that host in `img-src` to show the avatars.
+
+To turn it off, set `BOT_REVIEWS_ENABLED=false` (§6.1) and restart every API replica: the API stops calling GitHub for it and the drawer hides the section.
+
+### 13.13 AI briefs ("Brief me")
+
+The PR drawer can show a **Resumo**: a short AI briefing of the PR from the reader's side (what changed in their files, risks, open threads, what the repository's rules ask, questions for the author), made when the reader clicks **Gerar resumo**. It is **off** until you set `BRIEF_PROVIDER`, because it is the one feature that sends company code outside the deployment ([ADR-0018](adr/0018-company-code-leaves-only-to-the-operators-ai-provider.md)).
+
+**What is sent, and where.** Only to the provider you configure, and only: the PR's title, description, author, branches and file list; the patches of the files the reader owns through CODEOWNERS (other files' patches never), trimmed to `BRIEF_MAX_INPUT_BYTES`; the PR conversation (comments, reviews, review threads); and the repository's agent guidelines and PR template, read at the base branch. The drawer says so, with the provider and model, before the first click. The model gets no tools and its answer is shown as plain text, labelled "Gerado por IA — confira antes de decidir".
+
+**Turn it on.**
+1. Get an API key from the provider (Anthropic: the Claude Console; OpenAI: the platform's API keys page; OpenCode: a service account key from the OpenCode Console; Gemini: Google AI Studio, in a project with billing on; a gateway: its admin). Use a key for this deployment only, so you can revoke it alone.
+2. Put `BRIEF_API_KEY` in the secret store and set the provider as in §6.1:
+   - **Anthropic:** `BRIEF_PROVIDER=anthropic` (optionally `BRIEF_MODEL`, `BRIEF_BASE_URL`).
+   - **OpenAI-compatible:** `BRIEF_PROVIDER=openai`, `BRIEF_BASE_URL` (the API root with `/v1`) and `BRIEF_MODEL` (an id from its `GET /models`). This is the path when code must stay inside your network: point it at a vLLM or Ollama server on a private address or an internal host name (`http://ollama:11434/v1`), where no key is needed, or at a LiteLLM gateway that applies your company's policy.
+     **Ollama:** match its context window to the prompt. Ollama cuts a longer prompt without an error, from the start. The panel notices from the tokens the server reports, discards the brief and says so in the drawer (`brief_prompt_cut`); a window that is not a multiple of 4,096 is noticed only when the prompt is far larger. Code takes about 3 bytes per token and a thinking model needs some 6,000 tokens to answer, so with `OLLAMA_CONTEXT_LENGTH=16384` set `BRIEF_MAX_INPUT_BYTES=30000`; the default of 200,000 bytes needs a window of about 75,000 tokens. A brief may take up to 4 minutes before it is reported as failed.
+   - **OpenCode:** `BRIEF_PROVIDER=opencode` and `BRIEF_MODEL` (a paid chat model's id). Briefs are paid from the workspace's OpenCode credits. Free models are reported as `model_not_found`: OpenCode serves them only to its own client, and several keep or train on what they receive. OpenCode passes each request to the company behind the model, and how long that company keeps it depends on the model (none for most open models, 30 days for OpenAI and Anthropic ones when this was written): check the model's row in [OpenCode's privacy notes](https://opencode.ai/docs/zen/) before choosing. The OpenCode Go subscription is not supported.
+   - **Gemini:** `BRIEF_PROVIDER=gemini` (optionally `BRIEF_MODEL`, `BRIEF_BASE_URL`). **Use a key from a project with billing on.** On an unpaid project Google may use what it receives to improve its products and have people read it, and asks you not to send confidential content; on a paid one it does not train on it ([terms](https://ai.google.dev/gemini-api/terms)). The panel cannot tell the two apart, so check it in Google AI Studio.
+3. Before rolling it out, run the check as a one-off with the same environment: `server -check-config` (in the image: `docker run --rm --env-file api.env $REGISTRY/pr-follower-api:$TAG server -check-config`). It lists every setting problem with its fix and probes the provider with reads that spend no tokens; it exits non-zero on any error.
+4. Restart every API replica. The log shows one line such as `brief: provider=anthropic model=claude-sonnet-5-5 host=api.anthropic.com key=…XYZ4 state=ready`.
+5. The API needs outbound HTTPS to the provider's host (`api.anthropic.com`, `opencode.ai`, `generativelanguage.googleapis.com`, or the host of your `BRIEF_BASE_URL`): allow it in any egress firewall.
+
+**Status.** A wrong setting never stops the API: briefs turn off and say why. The API probes the provider after start and every 30 minutes (one replica at a time) and records `ready`, `key_refused`, `model_not_found` or `unreachable`; a generation refused for the key or the model updates it at once. Any signed-in user sees it in the drawer ("Resumo indisponível" with a hint to pass on) and at `GET /api/v1/brief/status` (provider, model, host and state; never the key or the full base URL).
+
+**Per repository.** The back of each seat card has an "Ajustes" group with **Resumos por IA**: any follower can turn briefs off for that repository, and the timeline records who did.
+
+**Cost and limits.** Each user may generate `BRIEF_DAILY_LIMIT_PER_USER` briefs a day (30 by default); a brief is cached per commit, owned files and language, so a teammate with the same files reads it for free. Briefs are stored in Postgres (`pr_briefs`) with the provider and model that made them.
+
+**Rotate the key** like any secret (§13.4): update it and restart; the probe checks the new one. **Turn it off** by unsetting `BRIEF_PROVIDER` and restarting: the drawer loses the section and nothing more is sent. Stored briefs stay in the database and are not shown.
+
 ## Troubleshooting
 
 ### The API does not start
@@ -735,6 +783,8 @@ What Recent Deliveries shows for a failed delivery:
 - **Dependabot PRs stay "Sem análise".** The analysis reads lockfiles and repository tarballs as the GitHub App, so it needs `GITHUB_APP_ID` and the private key: without them the API warns at start, **Analisar agora** answers `503` "dependabot analysis needs the GitHub App credentials", and nothing is analysed. It also needs *Contents* read on the installation. Analyses run in the background (two at once, two minutes each); failures are logged as `dependabot analysis failed` with the PR id. Grouped updates and non-npm PRs stay "Sem análise" by design, with their own explanation.
 - **Commit statuses missing** (Jenkins, Vercel and other CI that does not use check runs). They arrive as **Status** events, so the app must be subscribed to Status (§4.6) and have *Commit statuses* read. PRs stored before the subscription get theirs on their next status event, or with **Sincronizar**.
 - **CODEOWNERS changes not picked up.** The rules are re-read when a push to the default branch touches `.github/CODEOWNERS`, `CODEOWNERS` or `docs/CODEOWNERS` (or when GitHub truncated a push at 20 commits), so the app must be subscribed to **Push**. The refresh reads as the GitHub App, or as a follower when the app credentials are not set.
+
+- **A repository's readiness checklist stays on "verificando…" or shows "não verificado".** Checks run in the background from a queue in Postgres, a few at a time, and the API logs each one: `readiness: check failed` (with the repository id and the cause), `readiness: claim failed` and `readiness: recording the end of a check failed`. "Verificando…" that never ends means the queue is not being worked: look for those lines, and check that the database is reachable. Checks read as the GitHub App, or as a follower when the app credentials are not set (§6.1), so the app needs *Contents* and *Metadata* read on that installation (§4.5), and the repository needs a signed-in follower if the app is not configured. "Não verificado" means GitHub refused the branch-protection or ruleset read; the other items are still checked. Past the GitHub rate limit the queue waits for the limit to reset and resumes by itself; the checklist's "check again" action queues a repository again. Checklist state is stored, so any API replica serves it.
 
 ### Actions on GitHub
 

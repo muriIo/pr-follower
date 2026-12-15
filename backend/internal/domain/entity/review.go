@@ -38,10 +38,21 @@ type PullRequestReview struct {
 	GitHubReviewID int64
 	PullRequestID  uint64
 	ReviewerLogin  string
-	State          ReviewState
+	// ReviewerType is GitHub's account type for the reviewer ("Bot", "User", ...); "" when not known yet.
+	ReviewerType string
+	State        ReviewState
 	// CommitSHA is the commit the reviewer looked at; an approval only covers that commit.
 	CommitSHA   string
 	SubmittedAt time.Time
+}
+
+// IsBot reports whether a bot wrote the review: GitHub's account type when known, otherwise the
+// "[bot]" suffix GitHub gives every app account's login.
+func (r PullRequestReview) IsBot() bool {
+	if r.ReviewerType == "" {
+		return strings.HasSuffix(r.ReviewerLogin, "[bot]")
+	}
+	return r.ReviewerType == "Bot"
 }
 
 // Supersedes reports whether r may replace the stored version of the same review: a dismissal is

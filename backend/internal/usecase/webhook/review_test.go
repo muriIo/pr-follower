@@ -34,7 +34,7 @@ func (f *fakeReviews) ListReviews(_ context.Context, _ []uint64) (map[uint64][]e
 func reviewPayload(id int64, state string) webhook.ReviewEventPayload {
 	return webhook.ReviewEventPayload{
 		Action: "submitted", GitHubRepoID: 9001, PRNumber: 88, ReviewID: id,
-		ReviewerLogin: "bob", State: state, CommitSHA: "sha-88",
+		ReviewerLogin: "bob", ReviewerType: "User", State: state, CommitSHA: "sha-88",
 		SubmittedAt: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC),
 	}
 }
@@ -55,7 +55,7 @@ func TestIngestReviewEvent_StoresTheReviewAndPublishesIt(t *testing.T) {
 		t.Fatalf("IngestReviewEvent() error: %v", err)
 	}
 	got := reviews.byID[5]
-	if got.PullRequestID != 777 || got.ReviewerLogin != "bob" || got.State != entity.ReviewApproved || got.CommitSHA != "sha-88" {
+	if got.PullRequestID != 777 || got.ReviewerLogin != "bob" || got.State != entity.ReviewApproved || got.CommitSHA != "sha-88" || got.ReviewerType != "User" {
 		t.Fatalf("unexpected stored review: %+v", got)
 	}
 	if len(pub.events) != 1 || pub.events[0].Type != "pr.approved" || pub.events[0].ActorLogin != "bob" || pub.events[0].PRNumber != 88 {

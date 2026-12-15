@@ -373,7 +373,7 @@ func setup() (*repoimport.UseCase, *fakeUserAPI, *fakeRepos, *fakeEvents) {
 	return uc, api, repos, events
 }
 
-func setupBackfill() (*repoimport.UseCase, *fakeUserAPI, *fakeRepos, *fakeEvents, *fakePRs, *fakeChecks) {
+func setupBackfill(opts ...repoimport.Option) (*repoimport.UseCase, *fakeUserAPI, *fakeRepos, *fakeEvents, *fakePRs, *fakeChecks) {
 	api := &fakeUserAPI{
 		installations: []entity.Installation{{ID: 10, AccountLogin: "octocat", AccountType: "User"}, {ID: 20, AccountLogin: "acme", AccountType: "Organization"}},
 		repos: map[int64][]entity.InstallationRepository{
@@ -389,7 +389,7 @@ func setupBackfill() (*repoimport.UseCase, *fakeUserAPI, *fakeRepos, *fakeEvents
 	prs, checks := newFakePRs(), newFakeChecks()
 	syncer := &fakeFilesSyncer{}
 	reviews := &fakeReviewStore{byID: map[int64]entity.PullRequestReview{}}
-	uc := repoimport.NewUseCase(fakeTokens{}, api, repos, prs, checks, fakeUsers{}, events, syncer, reviews)
+	uc := repoimport.NewUseCase(fakeTokens{}, api, repos, prs, checks, fakeUsers{}, events, syncer, reviews, opts...)
 	syncers.Store(uc, syncer)
 	reviewStores.Store(uc, reviews)
 	return uc, api, repos, events, prs, checks

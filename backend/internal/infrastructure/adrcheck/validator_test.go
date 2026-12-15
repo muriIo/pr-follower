@@ -264,6 +264,8 @@ func (u *UseCase) ExecuteWithoutContext(id uint64) error { return nil }
 				"<span>{{ 'k.ok' | t }}</span>\n" +
 				"<app-badge label=\"Usa API que quebra\" />\n" +
 				"<app-badge [label]=\"'k.ok' | t\" />\n",
+			// Angular's deferrable views are control flow, not display text.
+			"src/app/presentation/common/lazy/lazy.component.html": "@defer (when open()) {\n  <app-panel />\n} @placeholder (minimum 500ms) {\n  <span>{{ 'k.ok' | t }}</span>\n} @loading (after 100ms) {\n  <span>{{ 'k.ok' | t }}</span>\n} @error {\n  <span>{{ 'k.ok' | t }}</span>\n}\n",
 		}
 		for rel, content := range files {
 			path := filepath.Join(fe, filepath.FromSlash(rel))
@@ -290,7 +292,7 @@ func (u *UseCase) ExecuteWithoutContext(id uint64) error { return nil }
 				t.Errorf("expected violation containing %q, got:\n%s", want, joined)
 			}
 		}
-		for _, allowed := range []string{"store.ts:3", "store.ts:4", "locale.store.ts", "fixtures.ts", "store.spec.ts"} {
+		for _, allowed := range []string{"store.ts:3", "store.ts:4", "locale.store.ts", "fixtures.ts", "store.spec.ts", "lazy.component.html"} {
 			if strings.Contains(joined, allowed) {
 				t.Errorf("%s is allowed and must not be reported:\n%s", allowed, joined)
 			}
@@ -630,6 +632,73 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		}
 	})
 
+	t.Run("ADR-0018: a compliant provider adapter passes", func(t *testing.T) {
+		t.Parallel()
+		root := createValidSyntheticRepo(t)
+		writeFiles(t, root, compliantBriefFiles())
+		report, err := adrcheck.ValidateRepository(root)
+		if err != nil || containsViolation(report.Violations, "ADR-0018") {
+			t.Fatalf("expected a compliant brief module to pass, got %v: %v", err, report.Violations)
+		}
+	})
+
+	t.Run("ADR-0018: detects a provider host or an AI SDK outside the provider adapters", func(t *testing.T) {
+		t.Parallel()
+		root := createValidSyntheticRepo(t)
+		files := compliantBriefFiles()
+		files["backend/internal/usecase/review/review.go"] = "package review\n\nimport _ \"github.com/anthropics/anthropic-sdk-go/v2\"\n\nconst url = \"https://api.openai.com/v1\"\n"
+		files["backend/internal/usecase/review/review_test.go"] = "package review\n"
+		writeFiles(t, root, files)
+		report, _ := adrcheck.ValidateRepository(root)
+		if !containsViolation(report.Violations, "ADR-0018: backend/internal/usecase/review/review.go imports AI SDK") ||
+			!containsViolation(report.Violations, "ADR-0018: backend/internal/usecase/review/review.go names AI provider host api.openai.com") {
+			t.Fatalf("expected the stray SDK and host to be reported, got %v", report.Violations)
+		}
+	})
+
+	t.Run("ADR-0018: detects a prompt built outside the prompt builder", func(t *testing.T) {
+		t.Parallel()
+		root := createValidSyntheticRepo(t)
+		files := compliantBriefFiles()
+		files["backend/internal/usecase/brief/brief.go"] = "package brief\n\nvar p = entity.BriefPrompt{User: \"everything\"}\n"
+		writeFiles(t, root, files)
+		report, _ := adrcheck.ValidateRepository(root)
+		if !containsViolation(report.Violations, "ADR-0018: backend/internal/usecase/brief/brief.go builds a BriefPrompt") {
+			t.Fatalf("expected the stray prompt to be reported, got %v", report.Violations)
+		}
+	})
+
+	t.Run("ADR-0018: detects an adapter without a probe, probe tests or classified errors", func(t *testing.T) {
+		t.Parallel()
+		root := createValidSyntheticRepo(t)
+		files := compliantBriefFiles()
+		files["backend/internal/adapter/briefmodel/gemini/gemini.go"] = "package gemini\n\nimport \"errors\"\n\nvar e = errors.New(\"boom\")\n"
+		files["backend/internal/adapter/briefmodel/gemini/gemini_test.go"] = "package gemini\n\nimport \"testing\"\n\nfunc TestBrief(t *testing.T) { _ = entity.ErrBriefKeyRefused }\n"
+		writeFiles(t, root, files)
+		report, _ := adrcheck.ValidateRepository(root)
+		for _, want := range []string{
+			"ADR-0018: provider adapter backend/internal/adapter/briefmodel/gemini has no Probe method",
+			"ADR-0018: provider adapter backend/internal/adapter/briefmodel/gemini has no probe test for ErrBriefModelNotFound",
+			"ADR-0018: backend/internal/adapter/briefmodel/gemini/gemini.go:5 builds a provider error without a brief kind",
+		} {
+			if !containsViolation(report.Violations, want) {
+				t.Errorf("expected %q, got %v", want, report.Violations)
+			}
+		}
+	})
+
+	t.Run("ADR-0018: detects a brief setting check that can fail the server", func(t *testing.T) {
+		t.Parallel()
+		root := createValidSyntheticRepo(t)
+		files := compliantBriefFiles()
+		files["backend/internal/infrastructure/config/brief.go"] = "package config\n\nfunc CheckBriefSettings(getenv func(string) string) (BriefSettings, error) { return BriefSettings{}, nil }\n"
+		writeFiles(t, root, files)
+		report, _ := adrcheck.ValidateRepository(root)
+		if !containsViolation(report.Violations, "ADR-0018: CheckBriefSettings returns an error") {
+			t.Fatalf("expected the failing check to be reported, got %v", report.Violations)
+		}
+	})
+
 	t.Run("ADR-0014: a compliant static landing page passes", func(t *testing.T) {
 		t.Parallel()
 		root := createValidSyntheticRepo(t)
@@ -937,4 +1006,18 @@ func (u *UseCase) Execute(ctx context.Context) error { return nil }
 	}
 
 	return root
+}
+
+// compliantBriefFiles is a brief module that follows ADR-0018.
+func compliantBriefFiles() map[string]string {
+	return map[string]string{
+		"backend/internal/domain/service/brief.go":      "package service\n\nfunc BuildBriefPrompt() entity.BriefPrompt { return entity.BriefPrompt{} }\n",
+		"backend/internal/domain/service/brief_test.go": "package service\n",
+		"backend/internal/adapter/briefmodel/anthropic/anthropic.go": "package anthropic\n\nimport (\n\t\"fmt\"\n\t_ \"github.com/anthropics/anthropic-sdk-go/v2\"\n)\n\nconst base = \"https://api.anthropic.com\"\n\n" +
+			"type Model struct{}\n\nfunc (m *Model) Probe() error { return fmt.Errorf(\"%w: x\", entity.ErrBriefKeyRefused) }\n",
+		"backend/internal/adapter/briefmodel/anthropic/anthropic_test.go": "package anthropic\n\nimport \"testing\"\n\n" +
+			"func TestProbe_EachOutcome(t *testing.T) { _ = []error{entity.ErrBriefKeyRefused, entity.ErrBriefModelNotFound, entity.ErrBriefProviderUnavailable} }\n",
+		"backend/internal/infrastructure/config/brief.go":      "package config\n\nfunc CheckBriefSettings(getenv func(string) string) BriefSettings { return BriefSettings{} }\n",
+		"backend/internal/infrastructure/config/brief_test.go": "package config\n",
+	}
 }

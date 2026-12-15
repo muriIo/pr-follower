@@ -3,6 +3,7 @@ package persistence_test
 import (
 	"context"
 	"database/sql"
+	"reflect"
 	"testing"
 	"time"
 
@@ -125,8 +126,15 @@ func TestNotifierMemory_WatchesBaselinesAndPositions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, _ := mem.GetNotificationWatch(ctx, 1, 77); got == nil || *got != w {
+	if got, _ := mem.GetNotificationWatch(ctx, 1, 77); got == nil || !reflect.DeepEqual(*got, w) {
 		t.Fatalf("watch round trip: %+v", got)
+	}
+	w.Turn, w.AuthorTurn = entity.TurnStateAuthoredByMe, []entity.AuthorTurnReason{entity.AuthorTurnChangesRequested, entity.AuthorTurnCIFailed}
+	if err := mem.SaveNotificationWatch(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := mem.GetNotificationWatch(ctx, 1, 77); got == nil || !reflect.DeepEqual(*got, w) {
+		t.Fatalf("the author's reasons round trip in order: %+v", got)
 	}
 
 	repo := &entity.Repository{GitHubRepoID: 9001, Owner: "arvore", Name: "hive-web", FullName: "arvore/hive-web", DefaultBranch: "main"}

@@ -111,6 +111,41 @@ func TestComputeTurnState(t *testing.T) {
 			wantState: entity.TurnStateWaitingOnMe,
 		},
 		{
+			name: "my own ready PR touching my owned files is AUTHORED_BY_ME, never WAITING_ON_ME",
+			input: service.TurnStateInput{
+				PR:          entity.PullRequest{State: readyPR.State, CIStatus: readyPR.CIStatus, MergeableState: readyPR.MergeableState, HeadSHA: readyPR.HeadSHA, AuthorLogin: "Murilo"},
+				OwnedFiles:  ownedFiles,
+				ReaderLogin: "murilo",
+			},
+			wantState: entity.TurnStateAuthoredByMe,
+		},
+		{
+			name: "my own draft PR touching my owned files is AUTHORED_BY_ME",
+			input: service.TurnStateInput{
+				PR:          entity.PullRequest{State: entity.PRStateOpen, IsDraft: true, CIStatus: entity.CIStatusPending, HeadSHA: "sha-100", AuthorLogin: "murilo"},
+				OwnedFiles:  ownedFiles,
+				ReaderLogin: "murilo",
+			},
+			wantState: entity.TurnStateAuthoredByMe,
+		},
+		{
+			name: "my own PR touching none of my owned files stays HIDDEN_GATE",
+			input: service.TurnStateInput{
+				PR:          entity.PullRequest{State: readyPR.State, CIStatus: readyPR.CIStatus, MergeableState: readyPR.MergeableState, HeadSHA: readyPR.HeadSHA, AuthorLogin: "murilo"},
+				ReaderLogin: "murilo",
+			},
+			wantState: entity.TurnStateHiddenGate,
+		},
+		{
+			name: "someone else's ready PR is still WAITING_ON_ME for a reader with a login",
+			input: service.TurnStateInput{
+				PR:          entity.PullRequest{State: readyPR.State, CIStatus: readyPR.CIStatus, MergeableState: readyPR.MergeableState, HeadSHA: readyPR.HeadSHA, AuthorLogin: "teammate"},
+				OwnedFiles:  ownedFiles,
+				ReaderLogin: "murilo",
+			},
+			wantState: entity.TurnStateWaitingOnMe,
+		},
+		{
 			name: "ready PR touching owned files with no prior action is WAITING_ON_ME",
 			input: service.TurnStateInput{
 				PR:         readyPR,

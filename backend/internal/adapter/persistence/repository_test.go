@@ -651,6 +651,48 @@ func TestPullRequestRepository_ReviewsAreUpsertedByGitHubID(t *testing.T) {
 		t.Fatalf("no ids: %+v, %v", empty, err)
 	}
 
+	// Filling in the reviewer type is stored but is not a change worth an event; a known type is
+	// never blanked by a write that does not know it (ADR-0011).
+	typed := entity.PullRequestReview{GitHubReviewID: 78, PullRequestID: pr.ID, ReviewerLogin: "copilot[bot]", State: entity.ReviewCommented, CommitSHA: "sha1", SubmittedAt: at}
+	if changed, err := prs.UpsertReview(ctx, typed); err != nil || !changed {
+		t.Fatalf("first typeless UpsertReview() = %v, %v; want changed", changed, err)
+	}
+	typed.ReviewerType = "Bot"
+	if changed, err := prs.UpsertReview(ctx, typed); err != nil || changed {
+		t.Fatalf("type fill UpsertReview() = %v, %v; want stored but unchanged", changed, err)
+	}
+	typeOf := func() string {
+		t.Helper()
+		all, err := prs.ListReviews(ctx, []uint64{pr.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range all[pr.ID] {
+			if r.GitHubReviewID == 78 {
+				return r.ReviewerType
+			}
+		}
+		t.Fatal("review 78 missing")
+		return ""
+	}
+	if got := typeOf(); got != "Bot" {
+		t.Fatalf("stored reviewer type = %q, want Bot", got)
+	}
+	typed.ReviewerType = ""
+	if changed, err := prs.UpsertReview(ctx, typed); err != nil || changed {
+		t.Fatalf("typeless redelivery UpsertReview() = %v, %v; want unchanged", changed, err)
+	}
+	if got := typeOf(); got != "Bot" {
+		t.Fatalf("a known type was overwritten: %q", got)
+	}
+	typed.ReviewerType, typed.State = "", entity.ReviewDismissed
+	if changed, _ := prs.UpsertReview(ctx, typed); !changed {
+		t.Fatal("a state change is still a change")
+	}
+	if got := typeOf(); got != "Bot" {
+		t.Fatalf("a state change blanked the type: %q", got)
+	}
+
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := prs.UpsertReview(canceled, approved); err == nil {

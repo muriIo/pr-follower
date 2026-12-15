@@ -3,12 +3,13 @@ import { WorkspaceStore } from '../../../application/stores/workspace.store';
 import { TranslatePipe } from '../../../infrastructure/i18n/json-translation.gateway';
 import { CancellableActionComponent } from '../../common/cancellable-action/cancellable-action.component';
 import { PageHeaderComponent } from '../../common/page-header/page-header.component';
+import { ReadinessFaceComponent } from './readiness-face/readiness-face.component';
 import { SeatCardComponent } from './seat-card/seat-card.component';
 
 @Component({
   selector: 'app-seats-view',
   standalone: true,
-  imports: [PageHeaderComponent, CancellableActionComponent, SeatCardComponent, TranslatePipe],
+  imports: [PageHeaderComponent, CancellableActionComponent, SeatCardComponent, ReadinessFaceComponent, TranslatePipe],
   templateUrl: './seats-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -268,6 +269,10 @@ type testServer struct {
 	ended  *fakeEndedPRs
 	syncs  *persistence.SyncJobStore
 	notes  *persistence.NotificationStore
+	// db, users and hub let a test build use cases of its own on the same database.
+	db    *sql.DB
+	users *persistence.UserRepository
+	hub   *sse.Hub
 }
 
 // do sends a request through the router, attaching the session cookie when given.
@@ -418,7 +423,7 @@ func setupTestRouterWithAuth(t *testing.T, oauth fakeGitHubOAuth, configure func
 		Notifications:  notify.NewCenter(notes, []notify.ChannelInfo{{Name: "panel"}}),
 	})
 
-	return testServer{notes: notes, router: server.NewChiRouter(handler, "*"), opReg: opReg, authUC: authUC, repos: repoRepo, prs: prRepo, gh: ghGw, files: repoFiles, ended: ended, syncs: syncStore}
+	return testServer{notes: notes, router: server.NewChiRouter(handler, "*"), opReg: opReg, authUC: authUC, repos: repoRepo, prs: prRepo, gh: ghGw, files: repoFiles, ended: ended, syncs: syncStore, db: db, users: userRepo, hub: sseHub}
 }
 
 func TestChiServer_SeedWorkspaceActionsWebhookAndCancel(t *testing.T) {
@@ -1441,7 +1446,7 @@ func TestTurnEngine_ReviewWebhooksMovePRsAwayFromMinhaVez(t *testing.T) {
 		return body.Snapshot
 	}
 	review := func(id int, login, state, sha string) string {
-		return fmt.Sprintf(`{"action":"submitted","review":{"id":%d,"user":{"login":%q},"state":%q,"commit_id":%q,"submitted_at":"2026-11-10T09:00:00Z"},`+
+		return fmt.Sprintf(`{"action":"submitted","review":{"id":%d,"user":{"login":%q,"type":"User"},"state":%q,"commit_id":%q,"submitted_at":"2026-11-10T09:00:00Z"},`+
 			`"pull_request":{"number":42},"repository":{"id":900},"sender":{"login":%q}}`, id, login, state, sha, login)
 	}
 	if got := workspace(); len(got.InboxWaitingOnMe) != 1 || len(got.InboxDimmed) != 0 {

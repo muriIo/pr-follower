@@ -168,6 +168,55 @@ func TestDecideNotifications_InvolvedPRs(t *testing.T) {
 	}
 }
 
+func TestDecideNotifications_MyOwnPRBackInMyHands(t *testing.T) {
+	t.Parallel()
+	author := func(head string, reasons ...entity.AuthorTurnReason) entity.NotificationWatch {
+		w := watch(entity.TurnStateAuthoredByMe, head)
+		w.AuthorTurn = reasons
+		return w
+	}
+	cases := []struct {
+		name   string
+		before *entity.NotificationWatch
+		after  entity.NotificationWatch
+		want   entity.NotificationReason // "" for no notification
+	}{
+		{"a change request", ptr(author("s1")), author("s1", entity.AuthorTurnChangesRequested), entity.NotificationReasonChangesRequested},
+		{"a reviewer's comment", ptr(author("s1")), author("s1", entity.AuthorTurnReviewerCommented), entity.NotificationReasonReviewerCommented},
+		{"CI failed", ptr(author("s1")), author("s1", entity.AuthorTurnCIFailed), entity.NotificationReasonOwnCIFailed},
+		{"conflicts", ptr(author("s1")), author("s1", entity.AuthorTurnConflicts), entity.NotificationReasonConflicts},
+		{"approved and mergeable", ptr(author("s1")), author("s1", entity.AuthorTurnReadyToMerge), entity.NotificationReasonReadyToMerge},
+		{"only what is new, most pressing first", ptr(author("s1", entity.AuthorTurnCIFailed)),
+			author("s1", entity.AuthorTurnReviewerCommented, entity.AuthorTurnCIFailed, entity.AuthorTurnConflicts), entity.NotificationReasonReviewerCommented},
+		{"a reason that persists is not news", ptr(author("s1", entity.AuthorTurnCIFailed)), author("s1", entity.AuthorTurnCIFailed), ""},
+		{"a reason that goes away is not news", ptr(author("s1", entity.AuthorTurnCIFailed, entity.AuthorTurnConflicts)), author("s1", entity.AuthorTurnConflicts), ""},
+		{"CI failing again on a new commit is news", ptr(author("s1", entity.AuthorTurnCIFailed)), author("s2", entity.AuthorTurnCIFailed), entity.NotificationReasonOwnCIFailed},
+		{"a PR first seen already in my hands", nil, author("s1", entity.AuthorTurnConflicts), entity.NotificationReasonConflicts},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := service.DecideNotifications(change("pr.reviewed", tc.before, tc.after))
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("want none, got %+v", got)
+				}
+				return
+			}
+			n := only(t, got)
+			if n.Kind != entity.NotificationKindAuthor || n.Reason != tc.want || n.CommitSHA != tc.after.HeadSHA || n.UserID != 1 {
+				t.Fatalf("got %+v, want kind author, reason %s on %s", n, tc.want, tc.after.HeadSHA)
+			}
+		})
+	}
+
+	c := change("ci.failed", ptr(author("s1")), author("s1", entity.AuthorTurnCIFailed))
+	c.Event.ActorLogin = "alice"
+	if got := service.DecideNotifications(c); len(got) != 0 {
+		t.Fatalf("what I did myself never notifies me: %+v", got)
+	}
+}
+
 func TestNotification_KeyTellsDuplicatesApart(t *testing.T) {
 	t.Parallel()
 	a := entity.Notification{Kind: entity.NotificationKindTurn, Reason: entity.NotificationReasonNewCommit, PullRequestID: 77, CommitSHA: "s2"}

@@ -31,6 +31,7 @@ import { ActionCancellationManager, ActionViewModel } from '../use-cases/action-
 import { ActivityIconName, ActivityTone, activityIconFor } from '../../domain/models/activity.models';
 import { ActionError, toActionErrorCode } from '../../domain/models/action-error.models';
 import { NotificationItem } from '../../domain/models/notification.models';
+import { ReadinessSummary } from '../../domain/models/readiness.models';
 import { LocaleStore } from './locale.store';
 import { NotificationStore } from './notification.store';
 
@@ -57,6 +58,13 @@ function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
     }, ms);
     signal.addEventListener('abort', onAbort, { once: true });
   });
+}
+
+/** What the live stream just delivered, for stores that react to it. */
+export interface LiveEventHint {
+  readonly type: string;
+  readonly pr?: number;
+  readonly seq: number;
 }
 
 /** A moment as the clock time the user reads it. */
@@ -170,9 +178,29 @@ export interface SeatCardViewModel {
   readonly isEmpty: boolean;
   /** i18n key explaining lost GitHub App access, or null when the repository is reachable. */
   readonly accessKey: string | null;
-  /** The repository was checked and has no CODEOWNERS file. */
-  readonly noCodeowners: boolean;
   readonly stream: readonly SeatStreamRowViewModel[];
+  /** The repository's id, for the readiness face; null when the snapshot did not say. */
+  readonly repoId?: number | null;
+  /** The readiness ring on the card's top line; null before the first check was queued. */
+  readonly readiness?: SeatReadinessViewModel | null;
+}
+
+/**
+ * The seat card's readiness ring (docs/implementation-plan.md §6, F10). `state` drives the look:
+ * checking (soft pulse, "verificando…"), progress ("5/7 · 2 pendentes"), complete ("✓ pronto"),
+ * failed (grey "?", "não verificado"). Never red.
+ */
+export interface SeatReadinessViewModel {
+  readonly state: 'checking' | 'progress' | 'complete' | 'failed';
+  readonly done: number;
+  readonly applicable: number;
+  /** applicable − done. */
+  readonly pending: number;
+  readonly unknown: number;
+  /** The translated line beside the ring. */
+  readonly label: string;
+  /** The ring's accessible description (aria-label of the flip control). */
+  readonly ariaLabel: string;
 }
 
 export interface InboxCardViewModel {
@@ -190,6 +218,10 @@ export interface InboxCardViewModel {
   readonly claim?: string;
   readonly badge: string;
   readonly badgeTip: string;
+  /** "Sem conflitos" or "Com conflitos". */
+  readonly mergeLabel: string;
+  /** Why my own PR is back in my hands; empty for anyone else's. */
+  readonly authorBadges: readonly string[];
 }
 
 export interface RadarCardViewModel {
@@ -377,6 +409,11 @@ export class WorkspaceStore {
   readonly silencedMap = signal<Record<number, I18nText>>({});
   readonly ciOverrides = signal<Record<number, { ci: CiState; ciText: I18nText }>>({});
   readonly events = signal<readonly TimelineEventItem[]>([]);
+  /**
+   * The newest live event's type and PR, for stores that react to the stream (the brief store reads
+   * `pull_request.brief_ready` and `brief.status_changed`). `seq` tells two equal events apart.
+   */
+  readonly liveEvent = signal<LiveEventHint | null>(null);
   readonly unreadEvents = signal(0);
   readonly pausedTimeline = signal(false);
   readonly freshRepo = signal<string | null>(null);
@@ -428,7 +465,11 @@ export class WorkspaceStore {
             const id = evt.id;
             this.liveEventIds.update((ids) => new Set(ids).add(id));
           }
-          if (!this.pausedTimeline()) {
+          if (evt.type) {
+            this.liveEvent.set({ type: evt.type, pr: evt.pr, seq: (this.liveEvent()?.seq ?? 0) + 1 });
+          }
+          // Readiness status and updates only refresh the workspace: they are not history.
+          if (!evt.liveOnly && !this.pausedTimeline()) {
             this.appendTimelineEvent(evt);
           }
           if (evt.pr !== undefined && evt.pr === this.selectedPrId() && (evt.type === 'pr.merged' || evt.type === 'pr.closed')) {
@@ -582,8 +623,14 @@ export class WorkspaceStore {
     return this.openPrs().filter((p) => isActionableTurn(p, silenced, approved));
   });
 
+  /** PRs I wrote that are back in my hands (Sua vez como autor). */
+  readonly authorTurnPrs = computed(() => {
+    const silenced = this.silencedMap();
+    return this.openPrs().filter((p) => Boolean(p.authorTurn?.length) && !silenced[p.id]);
+  });
+
   readonly navCounts = computed(() => ({
-    inbox: this.actionableTurnPrs().length,
+    inbox: this.actionableTurnPrs().length + this.authorTurnPrs().length,
     radar: this.openDependabotPrs().length,
     seats: this.repos().length,
     timeline: this.unreadEvents(),
@@ -699,8 +746,9 @@ export class WorkspaceStore {
         openLabel: this.n('seats.openPrs', repoPrs.length),
         isEmpty: repoPrs.length === 0,
         accessKey,
-        noCodeowners: r.codeowners === 'absent',
         stream,
+        repoId: r.id ?? null,
+        readiness: this.readinessRing(r.readiness),
       };
     });
   });
@@ -733,6 +781,10 @@ export class WorkspaceStore {
     this.actionableTurnPrs()
       .filter((p) => !p.dep)
       .map((p) => this.buildInboxCard(p)),
+  );
+
+  readonly authorTurnInboxCards = computed<readonly InboxCardViewModel[]>(() =>
+    this.authorTurnPrs().map((p) => this.buildInboxCard(p)),
   );
 
   readonly mutedInboxCards = computed<readonly InboxCardViewModel[]>(() => {
@@ -1670,6 +1722,8 @@ export class WorkspaceStore {
       badgeTip: silenced
         ? this.t('inbox.badgeTip.silenced')
         : this.locale.text(pr.muteTip ?? { key: 'seats.approvedTip.mine' }),
+      mergeLabel: this.t(pr.merge === 'conflict' ? 'inbox.conflicts' : 'inbox.noConflicts'),
+      authorBadges: (pr.authorTurn ?? []).map((reason) => this.locale.text(reason)),
     };
   }
 
@@ -1814,6 +1868,36 @@ export class WorkspaceStore {
 
   private t(key: string, params?: Readonly<Record<string, string | number>>): string {
     return this.locale.translate(key, params);
+  }
+
+  /**
+   * The ring on the seat card's top line. A check in flight or failed outranks the counts (they may
+   * be stale); a repository with nothing applicable left (all unknown, not applicable or dismissed)
+   * has nothing to do, so it reads as ready, never as "0/0".
+   */
+  private readinessRing(summary: ReadinessSummary | undefined): SeatReadinessViewModel | null {
+    if (!summary) {
+      return null;
+    }
+    const { done, applicable, unknown } = summary;
+    const pending = Math.max(0, applicable - done);
+    const base = { done, applicable, pending, unknown };
+    const params = { done, applicable };
+    if (summary.status === 'pending' || summary.status === 'checking') {
+      return { ...base, state: 'checking', label: this.locale.translate('readiness.ring.checking'), ariaLabel: this.locale.translate('readiness.ring.aria.checking') };
+    }
+    if (summary.status === 'failed') {
+      return { ...base, state: 'failed', label: this.locale.translate('readiness.ring.failed'), ariaLabel: this.locale.translate('readiness.ring.aria.failed') };
+    }
+    if (pending === 0) {
+      return { ...base, state: 'complete', label: this.locale.translate('readiness.ring.complete'), ariaLabel: this.locale.translate('readiness.ring.aria.complete') };
+    }
+    return {
+      ...base,
+      state: 'progress',
+      label: this.n('readiness.ring.progress', pending, params),
+      ariaLabel: this.n('readiness.ring.aria.progress', pending, params),
+    };
   }
 
   private n(base: string, count: number, params?: Readonly<Record<string, string | number>>): string {

@@ -656,6 +656,10 @@ grep -c 'arn:aws:secretsmanager' "$WORK/taskdef.json"     # 5: every secret reso
 
 Optional: to rehearse the organization allowlist, add `{"name": "ALLOWED_GITHUB_ORGS", "value": "<your-org>"}` to the api's `environment` in the template above (then run the block again), with the app installed on that organization (a personal account cannot be listed: it has no members). A second account outside the organization then gets "não é membro" at sign-in ([`production-setup.md`](production-setup.md) §13.11).
 
+Optional: review bots' findings in the PR drawer are on by default; to rehearse turning them off, add `{"name": "BOT_REVIEWS_ENABLED", "value": "false"}` to the api's `environment` the same way. The drawer then has no "Revisões de bots" section ([`production-setup.md`](production-setup.md) §13.12).
+
+Optional: to rehearse AI briefs ("Brief me"), store a real provider key as one more secret under `$APP/prod/` the same way as the others, add it to the api's `secrets` as `BRIEF_API_KEY` and `{"name": "BRIEF_PROVIDER", "value": "anthropic"}` to its `environment` (or `"gemini"`, or `"opencode"` with `BRIEF_MODEL`), then run the block again. The emulated task calls the real provider from your machine, so each brief spends real tokens; with a deliberately wrong key the drawer shows "Resumo indisponível" instead, which rehearses the failure path for free. To rehearse without spending anything, use `"openai"` with `BRIEF_BASE_URL` pointing at an Ollama on your machine and `BRIEF_MODEL` set to a model it has pulled (no key needed on a private address) ([`production-setup.md`](production-setup.md) §13.13).
+
 Create the cluster, register the definition and start the service, with the AWS settings:
 
 ```bash

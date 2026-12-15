@@ -49,6 +49,7 @@ func ValidateRepository(repoRoot string) (*ValidationReport, error) {
 	validateADR0015OrgAllowlistedSignIn(repoRoot, report)
 	validateADR0016LockedMigrations(repoRoot, report)
 	validateADR0017NotificationsFromTheAPI(repoRoot, report)
+	validateADR0018CodeLeavesOnlyToTheProvider(repoRoot, report)
 
 	if len(report.Violations) > 0 {
 		return report, fmt.Errorf("found %d ADR compliance violation(s):\n- %s",
@@ -691,7 +692,7 @@ var (
 	ptWordPattern        = regexp.MustCompile(`(?i)\b(todos|todas|agora|hoje|ontem|sem|mesclar|mesclado|mesclados|mesclando|mesclagem|aprovar|aprovando|aprovado|aprovados|cancelado|cancelada|sincronizando|sincronizado|silenciado|arquivo|arquivos|risco|nenhum|nenhuma|enviando|lote|raiz|pacote|usos|recolher|expandir|rodando|falhando|verde|pendente|aberto|abertos|dono|donos|seu|seus|sua|suas)\b`)
 	interpolationPattern = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
 	tagPattern           = regexp.MustCompile(`(?s)<[^>]*>`)
-	controlFlowPattern   = regexp.MustCompile(`@(if|else if|else|for|switch|case|default|empty)\b[^{]*\{`)
+	controlFlowPattern   = regexp.MustCompile(`@(if|else if|else|for|switch|case|default|empty|defer|placeholder|loading|error)\b[^{]*\{`)
 	entityPattern        = regexp.MustCompile(`&#?\w+;`)
 	wordPattern          = regexp.MustCompile(`[A-Za-zÀ-ÿ]{3,}`)
 	literalAttrPattern   = regexp.MustCompile(`(?:^|\s)(label|title|placeholder|aria-label)="([^"{]*)"`)

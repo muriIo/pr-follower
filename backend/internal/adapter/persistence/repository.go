@@ -930,21 +930,34 @@ func (r *PullRequestRepository) UpsertReview(ctx context.Context, review entity.
 	switch {
 	case err == nil:
 		stored := entity.PullRequestReview{State: entity.ReviewState(row.State), CommitSHA: row.CommitSha}
-		if !review.Supersedes(stored) || (stored.State == review.State && stored.CommitSHA == review.CommitSHA) {
+		if !review.Supersedes(stored) {
+			return false, nil
+		}
+		if stored.State == review.State && stored.CommitSHA == review.CommitSHA {
+			// Same decision. Learning the reviewer type is worth storing but not announcing; the
+			// upsert keeps a known type when the write does not carry one.
+			if review.ReviewerType != "" && review.ReviewerType != row.ReviewerType {
+				return false, r.q.UpsertPullRequestReview(ctx, reviewParams(review))
+			}
 			return false, nil
 		}
 	case !errors.Is(err, sql.ErrNoRows):
 		return false, err
 	}
-	err = r.q.UpsertPullRequestReview(ctx, sqlcgen.UpsertPullRequestReviewParams{
+	err = r.q.UpsertPullRequestReview(ctx, reviewParams(review))
+	return err == nil, err
+}
+
+func reviewParams(review entity.PullRequestReview) sqlcgen.UpsertPullRequestReviewParams {
+	return sqlcgen.UpsertPullRequestReviewParams{
 		GithubReviewID: review.GitHubReviewID,
 		PullRequestID:  int64(review.PullRequestID),
 		ReviewerLogin:  review.ReviewerLogin,
+		ReviewerType:   review.ReviewerType,
 		State:          string(review.State),
 		CommitSha:      review.CommitSHA,
 		SubmittedAt:    review.SubmittedAt,
-	})
-	return err == nil, err
+	}
 }
 
 // ListReviews returns the stored reviews of the given PRs, keyed by PR id.
@@ -962,7 +975,7 @@ func (r *PullRequestRepository) ListReviews(ctx context.Context, prIDs []uint64)
 		placeholders[i] = fmt.Sprintf("$%d", i+1)
 		args = append(args, int64(id))
 	}
-	query := fmt.Sprintf(`SELECT github_review_id, pull_request_id, reviewer_login, state, commit_sha, submitted_at
+	query := fmt.Sprintf(`SELECT github_review_id, pull_request_id, reviewer_login, reviewer_type, state, commit_sha, submitted_at
 FROM pr_reviews WHERE pull_request_id IN (%s) ORDER BY github_review_id ASC`, strings.Join(placeholders, ","))
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -973,7 +986,7 @@ FROM pr_reviews WHERE pull_request_id IN (%s) ORDER BY github_review_id ASC`, st
 		var review entity.PullRequestReview
 		var prID int64
 		var state string
-		if err := rows.Scan(&review.GitHubReviewID, &prID, &review.ReviewerLogin, &state, &review.CommitSHA, &review.SubmittedAt); err != nil {
+		if err := rows.Scan(&review.GitHubReviewID, &prID, &review.ReviewerLogin, &review.ReviewerType, &state, &review.CommitSHA, &review.SubmittedAt); err != nil {
 			return nil, err
 		}
 		review.PullRequestID, review.State = uint64(prID), entity.ReviewState(state)

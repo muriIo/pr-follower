@@ -73,6 +73,8 @@ The API reads its configuration from environment variables. The ones marked **se
 | `TOKEN_ENCRYPTION_KEY` | **secret** | from §2 |
 | `ALLOWED_ORIGIN` | | `https://prfollower.example.com` |
 | `ALLOWED_GITHUB_ORGS` | | optional: `acme` (or `acme,acme-labs`). Only members of these organizations can sign in, and people who leave lose access within 15 minutes. Empty: any GitHub account can sign in. The app must be installed on each organization, with its *Members* permission accepted. [Runbook §13.11](docs/production-setup.md#1311-restricting-sign-in-to-your-organization). |
+| `BRIEF_PROVIDER`, `BRIEF_MODEL`, `BRIEF_BASE_URL` | | optional: `anthropic`, or `openai` with `BRIEF_BASE_URL` and `BRIEF_MODEL` (OpenAI, a LiteLLM gateway, a self-hosted vLLM or Ollama), `opencode` with `BRIEF_MODEL`, or `gemini` (key from a project with billing on), turns on "Brief me", AI briefs in the PR drawer. Off while empty. On, the reader's owned diffs, the PR conversation and the repository's rule files go to that provider. [Runbook §13.13](docs/production-setup.md#1313-ai-briefs-brief-me). |
+| `BRIEF_API_KEY` | **secret** | the provider's API key, with `BRIEF_PROVIDER` |
 
 The API reads these once, at start: after changing one (a rotated secret included), restart it.
 

@@ -1,6 +1,10 @@
 package service
 
-import "github.com/murilo/pr-follower/backend/internal/domain/entity"
+import (
+	"strings"
+
+	"github.com/murilo/pr-follower/backend/internal/domain/entity"
+)
 
 type TurnStateInput struct {
 	PR                        entity.PullRequest
@@ -10,6 +14,8 @@ type TurnStateInput struct {
 	TeammateApprovedAtSHA     string
 	UserActedAtSHA            string
 	AuthorRepliedAfterUserAct bool
+	// ReaderLogin is who the turn is computed for: a PR they wrote is never theirs to review.
+	ReaderLogin string
 }
 
 func ComputeTurnState(in TurnStateInput) entity.TurnState {
@@ -21,7 +27,15 @@ func ComputeTurnState(in TurnStateInput) entity.TurnState {
 		return entity.TurnStateSnoozed
 	}
 
-	if !in.PR.IsReadyForReviewGate() || len(in.OwnedFiles) == 0 {
+	if len(in.OwnedFiles) == 0 {
+		return entity.TurnStateHiddenGate
+	}
+
+	if in.ReaderLogin != "" && strings.EqualFold(in.ReaderLogin, in.PR.AuthorLogin) {
+		return entity.TurnStateAuthoredByMe
+	}
+
+	if !in.PR.IsReadyForReviewGate() {
 		return entity.TurnStateHiddenGate
 	}
 

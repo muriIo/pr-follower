@@ -131,3 +131,31 @@ func TestScanner_ListsUsagesByFileThenLineWhateverTheArchiveOrder(t *testing.T) 
 		t.Fatalf("usages = %v, want %v", got, want)
 	}
 }
+
+// The panel numbers a snippet from its usage's line: two lines before it, fewer at the top of the
+// file (workspace-api.mapper.ts). A different radius here would highlight the wrong line there.
+func TestScanner_SnippetStartsTwoLinesBeforeTheUsage(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		content string
+		line    int
+		snippet string
+	}{
+		"first line":  {"import axios from 'axios';\nb\nc\nd\n", 1, "import axios from 'axios';\nb\nc"},
+		"second line": {"a\nimport axios from 'axios';\nc\nd\ne\n", 2, "a\nimport axios from 'axios';\nc\nd"},
+		"fourth line": {"a\nb\nc\nimport axios from 'axios';\ne\nf\ng\n", 4, "b\nc\nimport axios from 'axios';\ne\nf"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			archive := buildTestTarGz(t, map[string]string{"repo-sha/src/a.ts": tc.content})
+			usages, err := blastradius.NewScanner().ScanTarball(context.Background(), archive, []string{"axios"})
+			if err != nil {
+				t.Fatalf("ScanTarball() error: %v", err)
+			}
+			if len(usages) != 1 || usages[0].LineNumber != tc.line || usages[0].CodeSnippet != tc.snippet {
+				t.Fatalf("want line %d with snippet %q, got %#v", tc.line, tc.snippet, usages)
+			}
+		})
+	}
+}

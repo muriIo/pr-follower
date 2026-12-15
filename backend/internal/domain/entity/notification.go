@@ -16,10 +16,12 @@ const (
 	NotificationKindRisk NotificationKind = "risk"
 	// NotificationKindInvolved: something that ends or undoes the user's work on a PR they acted on.
 	NotificationKindInvolved NotificationKind = "involved"
+	// NotificationKindAuthor: a PR the user wrote is back in their hands.
+	NotificationKindAuthor NotificationKind = "author"
 )
 
 // NotificationKinds are the kinds a user can switch on and off, in the order the settings list them.
-var NotificationKinds = []NotificationKind{NotificationKindTurn, NotificationKindRisk, NotificationKindInvolved}
+var NotificationKinds = []NotificationKind{NotificationKindTurn, NotificationKindAuthor, NotificationKindRisk, NotificationKindInvolved}
 
 // NotificationReason is why a notification of a kind was created; the wording follows it.
 type NotificationReason string
@@ -34,6 +36,12 @@ const (
 	NotificationReasonClosed            NotificationReason = "closed"
 	NotificationReasonApprovalDismissed NotificationReason = "approval_dismissed"
 	NotificationReasonCIFailed          NotificationReason = "ci_failed"
+	// The author's reasons (NotificationKindAuthor), one per entity.AuthorTurnReason.
+	NotificationReasonChangesRequested  NotificationReason = "changes_requested"
+	NotificationReasonReviewerCommented NotificationReason = "reviewer_commented"
+	NotificationReasonOwnCIFailed       NotificationReason = "own_ci_failed"
+	NotificationReasonConflicts         NotificationReason = "conflicts"
+	NotificationReasonReadyToMerge      NotificationReason = "ready_to_merge"
 )
 
 // Notification tells one user that something just became theirs to act on (ADR-0017). It holds
@@ -114,4 +122,6 @@ type NotificationWatch struct {
 	ApprovedSHA string `json:"approved_sha"`
 	// Risk is the verdict of the head commit's Dependabot analysis, "" when there is none.
 	Risk RiskVerdict `json:"risk"`
+	// AuthorTurn is why a PR the user wrote is in their hands (none while reviewers have it).
+	AuthorTurn []AuthorTurnReason `json:"author_turn"`
 }

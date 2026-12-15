@@ -1,0 +1,29 @@
+@if (setting(); as s) {
+  @if (s.available) {
+    <div class="pf-ready-settings" data-settings>
+      <h4 class="pf-ready-settings-title">{{ 'readiness.face.group.settings' | t }}</h4>
+      @if (error(); as message) {
+        <app-notice-bar [text]="message" (dismissed)="error.set('')" />
+      }
+      <label class="pf-brief-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          [checked]="s.enabled"
+          [disabled]="busy()"
+          [attr.aria-label]="'brief.switch.label' | t"
+          (click)="$event.preventDefault(); flip(!s.enabled)"
+        />
+        <span class="pf-brief-switch-text">
+          <span class="pf-ready-title">{{ 'brief.switch.title' | t }}</span>
+          @if (provider(); as p) {
+            <span class="pf-ready-note">{{ 'brief.switch.why' | t: { provider: (p.key | t), host: p.host } }}</span>
+          }
+          @if (!s.enabled && s.disabledBy) {
+            <span class="pf-ready-note" data-disabled-by>{{ 'brief.switch.offBy' | t: { login: s.disabledBy } }}</span>
+          }
+        </span>
+      </label>
+    </div>
+  }
+}

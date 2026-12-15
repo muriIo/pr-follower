@@ -270,14 +270,15 @@ WHERE repository_id = $1
 ORDER BY user_id ASC;
 
 -- name: GetPullRequestReview :one
-SELECT github_review_id, pull_request_id, reviewer_login, state, commit_sha, submitted_at
+SELECT github_review_id, pull_request_id, reviewer_login, reviewer_type, state, commit_sha, submitted_at
 FROM pr_reviews
 WHERE github_review_id = $1;
 
 -- name: UpsertPullRequestReview :exec
-INSERT INTO pr_reviews (github_review_id, pull_request_id, reviewer_login, state, commit_sha, submitted_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
+INSERT INTO pr_reviews (github_review_id, pull_request_id, reviewer_login, reviewer_type, state, commit_sha, submitted_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP)
 ON CONFLICT (github_review_id) DO UPDATE SET
+    reviewer_type = CASE WHEN EXCLUDED.reviewer_type = '' THEN pr_reviews.reviewer_type ELSE EXCLUDED.reviewer_type END,
     state = EXCLUDED.state,
     commit_sha = EXCLUDED.commit_sha,
     updated_at = CURRENT_TIMESTAMP;
@@ -452,19 +453,20 @@ ON CONFLICT (user_id) DO UPDATE SET
     updated_at = EXCLUDED.updated_at;
 
 -- name: GetNotificationWatch :one
-SELECT user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk
+SELECT user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk, author_turn
 FROM notification_watches
 WHERE user_id = $1 AND pull_request_id = $2;
 
 -- name: UpsertNotificationWatch :exec
-INSERT INTO notification_watches (user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO notification_watches (user_id, pull_request_id, repository_id, turn, head_sha, approved_sha, risk, author_turn)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (user_id, pull_request_id) DO UPDATE SET
     repository_id = EXCLUDED.repository_id,
     turn = EXCLUDED.turn,
     head_sha = EXCLUDED.head_sha,
     approved_sha = EXCLUDED.approved_sha,
-    risk = EXCLUDED.risk;
+    risk = EXCLUDED.risk,
+    author_turn = EXCLUDED.author_turn;
 
 -- name: HasNotificationBaseline :one
 SELECT COUNT(*) FROM notification_baselines WHERE user_id = $1 AND repository_id = $2;
@@ -505,3 +507,190 @@ SELECT seq FROM log_positions WHERE name = $1;
 -- name: SaveLogPosition :exec
 INSERT INTO log_positions (name, seq) VALUES ($1, $2)
 ON CONFLICT (name) DO UPDATE SET seq = EXCLUDED.seq;
+
+-- name: ListReadinessItemsOfRepository :many
+SELECT item_key, state, evidence_path FROM repository_readiness WHERE repository_id = $1;
+
+-- name: InsertReadinessItem :execrows
+-- A first sight of an item; zero rows back means another writer stored it first.
+INSERT INTO repository_readiness (repository_id, item_key, state, evidence_path, updated_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (repository_id, item_key) DO NOTHING;
+
+-- name: ChangeReadinessItemState :execrows
+-- Compare-and-set: only the writer that saw previous_state moves the item, so one change is
+-- announced once even when two replicas save at the same time.
+UPDATE repository_readiness
+SET state = sqlc.arg(state), evidence_path = sqlc.arg(evidence_path), updated_at = sqlc.arg(updated_at)
+WHERE repository_id = sqlc.arg(repository_id) AND item_key = sqlc.arg(item_key) AND state = sqlc.arg(previous_state);
+
+-- name: SetReadinessItemEvidence :exec
+UPDATE repository_readiness SET evidence_path = $3, updated_at = $4
+WHERE repository_id = $1 AND item_key = $2 AND evidence_path <> $3;
+
+-- name: InsertReadinessDismissal :execrows
+-- The first dismissal wins: a second one changes nothing, so zero rows back means "already there".
+INSERT INTO repository_readiness_dismissals (repository_id, item_key, dismissed_by_user_id, dismissed_by_login, dismissed_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (repository_id, item_key) DO NOTHING;
+
+-- name: DeleteReadinessDismissal :execrows
+DELETE FROM repository_readiness_dismissals WHERE repository_id = $1 AND item_key = $2;
+
+-- name: EnqueueReadinessCheck :execrows
+-- Makes the check pending: a new row, a finished or failed one, or one whose claim went stale.
+-- A pending check, or one whose claim is alive, is left as it is (zero rows back).
+INSERT INTO repository_readiness_checks (repository_id, status, trigger_login)
+VALUES (sqlc.arg(repository_id), 'pending', sqlc.arg(trigger_login))
+ON CONFLICT (repository_id) DO UPDATE SET
+    status = 'pending',
+    trigger_login = EXCLUDED.trigger_login
+WHERE repository_readiness_checks.status IN ('done', 'failed')
+   OR (repository_readiness_checks.status = 'checking' AND repository_readiness_checks.claimed_at < sqlc.arg(stale_before));
+
+-- name: ReplaceReadinessCheckTrigger :exec
+-- A check that is already waiting is credited to whoever asked for it last.
+UPDATE repository_readiness_checks SET trigger_login = $2 WHERE repository_id = $1 AND status = 'pending';
+
+-- name: InsertMissingReadinessCheck :execrows
+-- Only for repositories that exist and have no row yet.
+INSERT INTO repository_readiness_checks (repository_id, status)
+SELECT id, 'pending' FROM repositories WHERE id = $1
+ON CONFLICT (repository_id) DO NOTHING;
+
+-- name: ListReadinessCheckCandidates :many
+-- The checks a claim may try, in a stable order.
+SELECT repository_id FROM repository_readiness_checks
+WHERE status = 'pending' OR (status = 'checking' AND claimed_at < sqlc.arg(stale_before))
+ORDER BY repository_id
+LIMIT sqlc.arg(max_rows);
+
+-- name: ClaimReadinessCheck :one
+-- Compare-and-set on the status: of two replicas trying the same row, one gets it and the other
+-- gets no row back (Postgres makes the second wait for the first and then re-reads the row).
+UPDATE repository_readiness_checks
+SET status = 'checking', claimed_at = sqlc.arg(claimed_at), attempts = attempts + 1
+WHERE repository_id = sqlc.arg(repository_id)
+  AND (status = 'pending' OR (status = 'checking' AND claimed_at < sqlc.arg(stale_before)))
+RETURNING repository_id, status, attempts, claimed_at, finished_at, checked_sha, protection_checked_at, error_code, trigger_login;
+
+-- name: FinishReadinessCheck :execrows
+-- Ends a claim as done or failed. Only the claim that still holds the row may end it.
+UPDATE repository_readiness_checks
+SET status = sqlc.arg(status), finished_at = sqlc.arg(finished_at), checked_sha = sqlc.arg(checked_sha),
+    protection_checked_at = sqlc.arg(protection_checked_at), error_code = sqlc.arg(error_code)
+WHERE repository_id = sqlc.arg(repository_id) AND status = 'checking' AND claimed_at = sqlc.arg(claimed_at);
+
+-- name: HandBackReadinessCheck :execrows
+-- Gives an unfinished claim back to the queue without touching what the last finished check read.
+UPDATE repository_readiness_checks SET status = 'pending'
+WHERE repository_id = sqlc.arg(repository_id) AND status = 'checking' AND claimed_at = sqlc.arg(claimed_at);
+
+-- name: GetBrief :one
+SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
+FROM pr_briefs
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4;
+
+-- name: LatestBrief :one
+SELECT pull_request_id, head_sha, owned_files_hash, locale, status, body, provider, model, input_bytes,
+       trimmed, created_by, created_at, error_code, run_id, claimed_at, provider_host
+FROM pr_briefs
+WHERE pull_request_id = $1 AND owned_files_hash = $2 AND locale = $3
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: InsertBriefClaim :execrows
+-- A first claim of the key; zero rows back means a row is already there.
+INSERT INTO pr_briefs (pull_request_id, head_sha, owned_files_hash, locale, status, created_by, created_at, run_id, claimed_at)
+VALUES ($1, $2, $3, $4, 'generating', $5, $6, $7, $6)
+ON CONFLICT (pull_request_id, head_sha, owned_files_hash, locale) DO NOTHING;
+
+-- name: TakeBriefClaim :execrows
+-- Compare-and-set: takes a failed row, a stale claim, or a row in also_status ('ready' to replace a
+-- brief, 'failed' otherwise). A live claim, or a ready brief not replaced, is left alone (zero rows).
+-- A ready brief stays on the row until FinishBrief, so RestoreBrief can put it back: a generating row
+-- has a body only then.
+UPDATE pr_briefs
+SET status = 'generating', error_code = '',
+    body = CASE WHEN status = 'failed' THEN '' ELSE body END,
+    created_by = CASE WHEN status = 'failed' OR body = '' THEN sqlc.arg(created_by) ELSE created_by END,
+    created_at = CASE WHEN status = 'failed' OR body = '' THEN sqlc.arg(claimed_at) ELSE created_at END,
+    run_id = sqlc.arg(run_id), claimed_at = sqlc.arg(claimed_at)
+WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_sha)
+  AND owned_files_hash = sqlc.arg(owned_files_hash) AND locale = sqlc.arg(locale)
+  AND (status = 'failed'
+       OR (status = 'generating' AND claimed_at < sqlc.arg(stale_before))
+       OR status = sqlc.arg(also_status));
+
+-- name: FinishBrief :execrows
+-- Only the run that still holds the claim may end it.
+UPDATE pr_briefs
+SET status = sqlc.arg(status), body = sqlc.arg(body), provider = sqlc.arg(provider), model = sqlc.arg(model),
+    input_bytes = sqlc.arg(input_bytes), trimmed = sqlc.arg(trimmed), error_code = sqlc.arg(error_code),
+    created_by = sqlc.arg(created_by), created_at = sqlc.arg(created_at), claimed_at = NULL, provider_host = sqlc.arg(provider_host)
+WHERE pull_request_id = sqlc.arg(pull_request_id) AND head_sha = sqlc.arg(head_sha)
+  AND owned_files_hash = sqlc.arg(owned_files_hash) AND locale = sqlc.arg(locale)
+  AND status = 'generating' AND run_id = sqlc.arg(run_id);
+
+-- name: RestoreBrief :execrows
+-- Ends a run by putting back the ready brief it was replacing; zero rows when there was none.
+UPDATE pr_briefs
+SET status = 'ready', claimed_at = NULL
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+  AND status = 'generating' AND run_id = $5 AND body <> '';
+
+-- name: ReleaseBrief :execrows
+DELETE FROM pr_briefs
+WHERE pull_request_id = $1 AND head_sha = $2 AND owned_files_hash = $3 AND locale = $4
+  AND status = 'generating' AND run_id = $5;
+
+-- name: InsertBriefUsage :exec
+INSERT INTO brief_usage (run_id, user_id, used_at) VALUES ($1, $2, $3)
+ON CONFLICT (run_id) DO NOTHING;
+
+-- name: CountBriefUsage :one
+SELECT COUNT(*) FROM brief_usage WHERE user_id = $1 AND used_at >= $2;
+
+-- name: GetBriefOptout :one
+SELECT repository_id, disabled_by, disabled_at FROM repository_brief_optouts WHERE repository_id = $1;
+
+-- name: InsertBriefOptout :execrows
+-- The first opt-out wins: zero rows back means briefs were already off.
+INSERT INTO repository_brief_optouts (repository_id, disabled_by_user_id, disabled_by, disabled_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (repository_id) DO NOTHING;
+
+-- name: DeleteBriefOptout :execrows
+DELETE FROM repository_brief_optouts WHERE repository_id = $1;
+
+-- name: GetBriefStatus :one
+SELECT config_fingerprint, provider, model, host, key_hint, state, problems, checked_at, next_check_at
+FROM brief_provider_status WHERE config_fingerprint = $1;
+
+-- name: InsertBriefStatus :exec
+INSERT INTO brief_provider_status (config_fingerprint, provider, model, host, key_hint, state, problems, next_check_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (config_fingerprint) DO NOTHING;
+
+-- name: ClaimBriefProbe :execrows
+-- Compare-and-set: one replica probes once the next check is due and no live claim holds the row.
+UPDATE brief_provider_status SET claimed_by = sqlc.arg(claimed_by), claimed_at = sqlc.arg(now)
+WHERE config_fingerprint = sqlc.arg(config_fingerprint) AND next_check_at <= sqlc.arg(now)
+  AND (claimed_at IS NULL OR claimed_at < sqlc.arg(stale_before));
+
+-- name: ChangeBriefState :execrows
+-- Compare-and-set on what the writer last read: of two replicas recording the same move, one
+-- changes the row and the other gets zero rows back (and only touches it).
+UPDATE brief_provider_status
+SET state = sqlc.arg(state), problems = sqlc.arg(problems), provider = sqlc.arg(provider), model = sqlc.arg(model),
+    host = sqlc.arg(host), key_hint = sqlc.arg(key_hint), checked_at = sqlc.arg(checked_at),
+    next_check_at = sqlc.arg(next_check_at), claimed_by = '', claimed_at = NULL
+WHERE config_fingerprint = sqlc.arg(config_fingerprint)
+  AND state = sqlc.arg(previous_state) AND problems = sqlc.arg(previous_problems);
+
+-- name: TouchBriefStatus :exec
+-- Records a check that moved nothing, and releases the probe claim.
+UPDATE brief_provider_status
+SET checked_at = sqlc.arg(checked_at), next_check_at = sqlc.arg(next_check_at), claimed_by = '', claimed_at = NULL
+WHERE config_fingerprint = sqlc.arg(config_fingerprint);

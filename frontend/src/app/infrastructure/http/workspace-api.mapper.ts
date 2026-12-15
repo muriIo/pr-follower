@@ -19,6 +19,7 @@ import {
   WorkspaceDataset,
 } from '../../domain/models/workspace.models';
 import { isKnownActivityType } from '../../domain/models/activity.models';
+import { ReadinessItemKey, ReadinessSummary } from '../../domain/models/readiness.models';
 
 export interface ApiRepositoryDto {
   readonly id: number;
@@ -32,6 +33,15 @@ export interface ApiRepositoryDto {
   readonly access?: RepositoryAccessState;
   /** '' until learned, then whether the repository runs CI on its PRs (learned from them). */
   readonly ci_presence?: '' | 'present' | 'absent';
+}
+
+/** The ring's numbers as the snapshot's seat carries them (entity.ReadinessSummary). */
+export interface ApiReadinessSummaryDto {
+  readonly done: number;
+  readonly applicable: number;
+  readonly unknown: number;
+  readonly status: ReadinessSummary['status'];
+  readonly error_code?: string;
 }
 
 export interface ApiPullRequestDto {
@@ -70,11 +80,13 @@ export interface ApiUserPrStateDto {
     | 'TEAMMATE_APPROVED'
     | 'APPROVED_BY_ME'
     | 'SNOOZED'
-    | 'MERGED_OR_CLOSED';
+    | 'MERGED_OR_CLOSED'
+    | 'AUTHORED_BY_ME';
   readonly team_already_approved: boolean;
   readonly approved_by_login?: string;
   readonly snoozed_until_condition?: string;
   readonly owned_files_changed?: readonly ApiChangedFileDto[];
+  readonly author_turn?: readonly ('changes_requested' | 'reviewer_commented' | 'ci_failed' | 'conflicts' | 'ready_to_merge')[];
 }
 
 export interface ApiCheckRunDto {
@@ -190,6 +202,7 @@ export interface ApiWorkspaceResponseDto {
   readonly snapshot?: {
     readonly inbox_waiting_on_me?: readonly { pull_request: ApiPullRequestDto; user_state: ApiUserPrStateDto }[];
     readonly inbox_dimmed?: readonly { pull_request: ApiPullRequestDto; user_state: ApiUserPrStateDto }[];
+    readonly inbox_author_turn?: readonly { pull_request: ApiPullRequestDto; user_state: ApiUserPrStateDto }[];
     readonly dependabot_prs?: readonly {
       pull_request: ApiPullRequestDto;
       analysis?: ApiDependabotAnalysisDto;
@@ -207,6 +220,8 @@ export interface ApiWorkspaceResponseDto {
       dependabot_pr_count: number;
       failing_ci_count: number;
       pull_requests: readonly ApiPullRequestDto[];
+      /** Absent until the repository's first check was queued, or when the server has no readiness. */
+      readiness?: ApiReadinessSummaryDto;
     }[];
     /** PRs (by id) whose changed files are not known yet: nobody can say whose turn they are. */
     readonly ownership_pending_pr_ids?: readonly number[];
@@ -227,10 +242,23 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
   const seats = snapshot.seats ?? [];
   const repos: RepoInfo[] = seats.map((s) => {
     const codeowners = s.repository.codeowners_status;
+    const readiness = s.readiness;
     return {
+      id: s.repository.id,
       name: s.repository.full_name,
       branch: s.repository.default_branch || 'main',
       access: s.repository.access ?? 'active',
+      ...(readiness
+        ? {
+            readiness: {
+              done: readiness.done,
+              applicable: readiness.applicable,
+              unknown: readiness.unknown,
+              status: readiness.status,
+              ...(readiness.error_code ? { errorCode: readiness.error_code } : {}),
+            },
+          }
+        : {}),
       ...(codeowners === 'present' || codeowners === 'absent' ? { codeowners } : {}),
     };
   });
@@ -272,6 +300,18 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
     }
   }
 
+  // My own PRs back in my hands: never dimmed, they are mine to act on as the author.
+  for (const item of snapshot.inbox_author_turn ?? []) {
+    listed.add(item.pull_request.id);
+    const mapped = mapInboxPrToModel(item.pull_request, item.user_state, false, repoRulesMap, codeownersOf(item.pull_request.repository_name));
+    prs.push({
+      ...mapped,
+      muteBadge: undefined,
+      muteTip: undefined,
+      authorTurn: (item.user_state.author_turn ?? []).map((reason) => ({ key: `inbox.authorTurn.${reason}` })),
+    });
+  }
+
   for (const item of snapshot.dependabot_prs ?? []) {
     listed.add(item.pull_request.id);
     const bump = mapDependabotPrToModel(item.pull_request, item.analysis, codeownersOf(item.pull_request.repository_name), item.analysis_failure);
@@ -293,12 +333,15 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
     }
   }
 
-  const events: TimelineEventItem[] = (dto.timeline ?? []).map((ev, index) => ({
-    ...mapActivityEventToTimelineItem(ev),
-    fresh: false, // loaded history; only live activity is highlighted
-    key: index + 1,
-    t: Date.parse(ev.occurred_at) || Date.now(),
-  }));
+  // Live-only events (readiness status and updates) are never history: they only exist to refresh.
+  const events: TimelineEventItem[] = (dto.timeline ?? [])
+    .filter((ev) => !LIVE_ONLY_TYPES.has(ev.type))
+    .map((ev, index) => ({
+      ...mapActivityEventToTimelineItem(ev),
+      fresh: false, // loaded history; only live activity is highlighted
+      key: index + 1,
+      t: Date.parse(ev.occurred_at) || Date.now(),
+    }));
 
   const reviews = snapshot.reviews ?? {};
   const checks = snapshot.checks ?? {};
@@ -317,11 +360,37 @@ export function mapApiWorkspaceResponseToDataset(dto: ApiWorkspaceResponseDto): 
   return { repos, prs: withReviews, events, approvedMap, silencedMap };
 }
 
+/** Activity that feeds the live stream only: it refreshes the workspace but is not a timeline entry. */
+const LIVE_ONLY_TYPES: ReadonlySet<string> = new Set([
+  'repository.readiness_status',
+  'repository.readiness_updated',
+  'pull_request.brief_ready',
+  'brief.status_changed',
+]);
+
+/** Live-only events that change nothing the workspace shows: the brief store reads them itself. */
+const NO_REFRESH_TYPES: ReadonlySet<string> = new Set(['pull_request.brief_ready', 'brief.status_changed']);
+
+/**
+ * The checklist items a timeline sentence exists for (`timeline.event.<type>.<item>`). A Record
+ * keyed by the contract's union makes a new catalog item a compile error here, not a raw key on screen.
+ */
+const READINESS_ITEMS: Readonly<Record<ReadinessItemKey, true>> = {
+  codeowners: true,
+  branch_protection: true,
+  ci_workflows: true,
+  agent_guidelines: true,
+  review_bot: true,
+  pr_template: true,
+  dependabot_config: true,
+  linter_config: true,
+};
+
 export function mapActivityEventToTimelineItem(
   ev: ApiActivityEventDto,
 ): Omit<TimelineEventItem, 'key' | 't'> {
   const kind: TimelineEventItem['kind'] =
-    ev.type === 'pr.approved' || ev.type === 'pr.merged' || ev.type === 'ci.passed' || ev.type === 'repository.access_restored'
+    ev.type === 'pr.approved' || ev.type === 'pr.merged' || ev.type === 'ci.passed' || ev.type === 'repository.access_restored' || ev.type === 'readiness.item_done'
       ? 'ok'
       : ev.type === 'ci.failed' || ev.type === 'repository.access_lost' || ev.type === 'repository.access_suspended'
         ? 'fail'
@@ -339,14 +408,23 @@ export function mapActivityEventToTimelineItem(
     // The PR the activity is about, by id (numbers repeat across repositories).
     pr: ev.pull_request_id || undefined,
     fresh: true,
-    // Every server activity changes what the workspace shows (a new PR, a commit, lost access).
-    refreshWorkspace: true,
+    // Server activity changes what the workspace shows (a new PR, a commit, lost access); a brief does not.
+    ...(NO_REFRESH_TYPES.has(ev.type) ? {} : { refreshWorkspace: true }),
+    ...(LIVE_ONLY_TYPES.has(ev.type) ? { liveOnly: true } : {}),
   };
 }
 
 /** An I18nText for a count-dependent message: `<base>.one` or `<base>.other`, with `{count}`. */
 function pluralText(base: string, count: number, params?: Readonly<Record<string, string | number>>): I18nText {
   return { key: `${base}.${count === 1 ? 'one' : 'other'}`, params: { count, ...params } };
+}
+
+/**
+ * An item can become done with nobody to credit (protection switched on, a review bot arriving): its
+ * sentence then has no "por @who" to leave dangling.
+ */
+function noActorSuffix(ev: ApiActivityEventDto): string {
+  return ev.type === 'readiness.item_done' && !ev.actor_login ? '.noactor' : '';
 }
 
 /** The activity sentence, phrased by the client from the type and the facts the server sent. */
@@ -361,7 +439,10 @@ function activityText(ev: ApiActivityEventDto): I18nText {
   // A removed CODEOWNERS, or a repository found to have no CI, reads differently.
   const removed =
     (ev.type === 'repository.codeowners_updated' || ev.type === 'repository.ci_learned') && ev.params?.['status'] === 'absent';
-  const key = verdictKey ?? (removed ? `timeline.event.${ev.type}.absent` : `timeline.event.${ev.type}`);
+  // A readiness sentence names its item, so the item reads in the user's language ("AGENTS.md adicionado").
+  const item = ev.type.startsWith('readiness.item_') ? ev.params?.['item'] : undefined;
+  const itemKey = item !== undefined && Object.hasOwn(READINESS_ITEMS, item) ? `timeline.event.${ev.type}.${item}` : null;
+  const key = (itemKey ?? verdictKey ?? (removed ? `timeline.event.${ev.type}.absent` : `timeline.event.${ev.type}`)) + noActorSuffix(ev);
   return { key, params: { ...base, ...ev.params } };
 }
 
@@ -475,7 +556,10 @@ function mapInboxPrToModel(
   let muteBadge: I18nText | undefined;
   let muteTip: I18nText | undefined;
   if (!isActionable) {
-    if (st.turn_state === 'TEAMMATE_APPROVED' && approvedBy) {
+    if (st.turn_state === 'AUTHORED_BY_ME') {
+      muteBadge = { key: 'inbox.mute.ownPr' };
+      muteTip = { key: 'inbox.mute.ownPrTip' };
+    } else if (st.turn_state === 'TEAMMATE_APPROVED' && approvedBy) {
       muteBadge = { key: 'inbox.mute.teammate', params: { login: approvedBy } };
       muteTip = { key: 'inbox.mute.teammateTip' };
     } else if (st.turn_state === 'WAITING_ON_AUTHOR') {
@@ -541,6 +625,9 @@ function mapSeatPrToModel(pr: ApiPullRequestDto, codeowners: CodeownersState | u
 
 /** Dependabot titles look like "chore(deps): bump axios from 1.7.7 to 2.0.0". */
 const DEPENDABOT_TITLE = /\bbump (\S+) from (\S+) to (\S+)/i;
+
+/** How many lines before the usage the server's snippet starts, fewer at the top of the file (blastradius.Scanner). */
+const SNIPPET_LINES_BEFORE = 2;
 
 function mapDependabotPrToModel(
   pr: ApiPullRequestDto,
@@ -632,7 +719,7 @@ function mapDependabotPrToModel(
     breaks: verdict === 'alto',
     snippets: [
       {
-        start: Math.max(1, u.line_number - 1),
+        start: Math.max(1, u.line_number - SNIPPET_LINES_BEFORE),
         hit: u.line_number,
         lines: u.code_snippet.split('\n'),
       },

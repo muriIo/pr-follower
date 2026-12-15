@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ApiReadinessSummaryDto,
   ApiWorkspaceResponseDto,
   mapActivityEventToTimelineItem,
   mapApiWorkspaceResponseToDataset,
@@ -142,7 +143,8 @@ describe('workspace-api.mapper', () => {
                   file_path: 'src/infra/payment-gateway.client.ts',
                   line_number: 4,
                   import_stmt: "import axios from 'axios';",
-                  code_snippet: "import { Injectable } from '@nestjs/common';\nimport axios from 'axios';",
+                  code_snippet:
+                    "import { Injectable } from '@nestjs/common';\nimport { config } from '../config';\nimport axios from 'axios';\n\n@Injectable()",
                 },
               ],
               advisories_and_notes: [
@@ -171,7 +173,7 @@ describe('workspace-api.mapper', () => {
 
     const dataset = mapApiWorkspaceResponseToDataset(dto);
     expect(dataset).not.toBeNull();
-    expect(dataset!.repos).toEqual([{ name: 'arvore/hive-web', branch: 'main', access: 'active' }]);
+    expect(dataset!.repos).toEqual([{ id: 1, name: 'arvore/hive-web', branch: 'main', access: 'active' }]);
     expect(dataset!.prs.length).toBe(3);
 
     const codePr = dataset!.prs.find((p) => p.number === 142)!;
@@ -192,6 +194,10 @@ describe('workspace-api.mapper', () => {
     expect(depPr.score).toBe(88);
     expect(depPr.via?.length).toBe(1);
     expect(depPr.blasts?.length).toBe(1);
+    // The server sends up to two lines before the usage: the highlighted line must be the import itself.
+    const snippet = depPr.blasts![0].snippets[0];
+    expect(snippet.start).toBe(2);
+    expect(snippet.lines[snippet.hit - snippet.start]).toBe("import axios from 'axios';");
     expect(depPr.noteWarn).toBe(true);
 
     expect(dataset!.events.length).toBe(1);
@@ -571,6 +577,31 @@ describe('workspace-api.mapper', () => {
       expect(gate({ ci_status: 'PENDING' }).muteBadge).toEqual({ key: 'inbox.mute.ci' });
       expect(gate({ is_draft: true }).muteBadge).toEqual({ key: 'inbox.mute.draft' });
     });
+
+    it('lists a PR I wrote that is back in my hands with why, and never as dimmed', () => {
+      const back = pr(2, { ci_status: 'FAILURE', mergeable_state: 'CONFLICTING' });
+      const prs = map({
+        seats: [seat([back])],
+        inbox_author_turn: [{ pull_request: back, user_state: state('AUTHORED_BY_ME', 0, { author_turn: ['ci_failed', 'conflicts'] }) }],
+      });
+      expect(prs.length).toBe(1); // listed once, not again from its seat
+      expect(prs[0]).toMatchObject({
+        turn: false,
+        authorTurn: [{ key: 'inbox.authorTurn.ci_failed' }, { key: 'inbox.authorTurn.conflicts' }],
+      });
+      expect(prs[0].muteBadge).toBeUndefined();
+    });
+
+    it('dims a PR I wrote: it is never mine to review, even when it is a draft', () => {
+      const own = (extra: Record<string, unknown>) =>
+        map({ seats: [seat([])], inbox_dimmed: [{ pull_request: pr(2, extra), user_state: state('AUTHORED_BY_ME', 1) }] })[0];
+
+      const ready = own({});
+      expect(ready).toMatchObject({ turn: false, owners: 'voce', ownFiles: 1 });
+      expect(ready.muteBadge).toEqual({ key: 'inbox.mute.ownPr' });
+      expect(ready.muteTip).toEqual({ key: 'inbox.mute.ownPrTip' });
+      expect(own({ is_draft: true }).muteBadge).toEqual({ key: 'inbox.mute.ownPr' });
+    });
   });
 
   describe('PR identity: the unique id is the key and the API handle, the GitHub number is only for display', () => {
@@ -721,6 +752,116 @@ describe('workspace-api.mapper', () => {
 
       const noPr = mapActivityEventToTimelineItem({ id: 'e2', type: 'repository.followed', repository_name: 'acme/web', occurred_at: '2026-11-10T12:00:00Z' });
       expect(noPr.pr).toBeUndefined();
+    });
+  });
+
+  describe('repository readiness', () => {
+    const seat = (readiness?: ApiReadinessSummaryDto) => ({
+      repository: { id: 7, owner: 'acme', name: 'web', full_name: 'acme/web', default_branch: 'main' },
+      open_pr_count: 0,
+      waiting_on_me_count: 0,
+      dependabot_pr_count: 0,
+      failing_ci_count: 0,
+      pull_requests: [],
+      readiness,
+    });
+    const at = '2026-12-13T12:00:00Z';
+
+    it('maps the repository id and the ring summary onto the repository', () => {
+      const dataset = mapApiWorkspaceResponseToDataset({
+        snapshot: {
+          seats: [
+            seat({ done: 5, applicable: 7, unknown: 1, status: 'done' }),
+            seat({ done: 0, applicable: 0, unknown: 8, status: 'failed', error_code: 'rate_limited' }),
+          ],
+        },
+      });
+
+      expect(dataset!.repos[0]).toMatchObject({ id: 7, readiness: { done: 5, applicable: 7, unknown: 1, status: 'done' } });
+      expect(dataset!.repos[0].readiness).not.toHaveProperty('errorCode');
+      expect(dataset!.repos[1].readiness).toEqual({ done: 0, applicable: 0, unknown: 8, status: 'failed', errorCode: 'rate_limited' });
+    });
+
+    it('leaves the ring out until the repository was ever checked', () => {
+      const repo = mapApiWorkspaceResponseToDataset({ snapshot: { seats: [seat()] } })!.repos[0];
+      expect(repo.id).toBe(7);
+      expect(repo).not.toHaveProperty('readiness');
+    });
+
+    it('keeps the status and update events out of the timeline but lets them refresh the workspace', () => {
+      for (const type of ['repository.readiness_status', 'repository.readiness_updated']) {
+        expect(mapActivityEventToTimelineItem({ id: type, type, repository_name: 'acme/web', occurred_at: at })).toMatchObject({
+          liveOnly: true,
+          refreshWorkspace: true,
+        });
+      }
+      const normal = mapActivityEventToTimelineItem({ id: 'n', type: 'pr.opened', repository_name: 'acme/web', occurred_at: at });
+      expect(normal.liveOnly).toBeUndefined();
+    });
+
+    it('keeps brief events out of the timeline without reloading the workspace', () => {
+      for (const type of ['pull_request.brief_ready', 'brief.status_changed']) {
+        const item = mapActivityEventToTimelineItem({ id: type, type, repository_name: 'acme/web', occurred_at: at });
+        expect(item).toMatchObject({ liveOnly: true, type });
+        expect(item.refreshWorkspace).toBeUndefined();
+      }
+    });
+
+    it('phrases a repository’s AI briefs switch with who flipped it', () => {
+      const off = mapActivityEventToTimelineItem({ id: 'o', type: 'repository.briefs_disabled', repository_name: 'acme/web', actor_login: 'ana', occurred_at: at });
+      const on = mapActivityEventToTimelineItem({ id: 'n', type: 'repository.briefs_enabled', repository_name: 'acme/web', actor_login: 'ana', occurred_at: at });
+      expect(off.text).toEqual({ key: 'timeline.event.repository.briefs_disabled', params: expect.objectContaining({ repo: 'acme/web', actor: '@ana' }) });
+      expect(on.text).toMatchObject({ key: 'timeline.event.repository.briefs_enabled' });
+      expect(off.liveOnly).toBeUndefined();
+    });
+
+    it('does not list live-only events when the timeline loads from the snapshot', () => {
+      const dataset = mapApiWorkspaceResponseToDataset({
+        snapshot: { seats: [seat()] },
+        timeline: [
+          { id: 'a', type: 'repository.readiness_status', repository_name: 'acme/web', occurred_at: at },
+          { id: 'b', type: 'readiness.item_done', repository_name: 'acme/web', actor_login: 'ana', params: { item: 'agent_guidelines', path: 'AGENTS.md' }, occurred_at: at },
+          { id: 'c', type: 'repository.readiness_updated', repository_name: 'acme/web', occurred_at: at },
+        ],
+      });
+
+      expect(dataset!.events.map((e) => e.id)).toEqual(['b']);
+    });
+
+    it('phrases each item event with the item named in its own sentence', () => {
+      const event = (type: string, params: Record<string, string>, actor?: string) =>
+        mapActivityEventToTimelineItem({ id: 'x', type, repository_name: 'acme/web', actor_login: actor, params, occurred_at: at });
+
+      const done = event('readiness.item_done', { item: 'agent_guidelines', path: 'AGENTS.md' }, 'ana');
+      expect(done).toMatchObject({ kind: 'ok', actor: 'ana', refreshWorkspace: true });
+      expect(done.liveOnly).toBeUndefined();
+      expect(done.text).toEqual({
+        key: 'timeline.event.readiness.item_done.agent_guidelines',
+        params: { repo: 'acme/web', pr: '', actor: '@ana', item: 'agent_guidelines', path: 'AGENTS.md' },
+      });
+      expect(event('readiness.item_missing', { item: 'codeowners' }).text).toMatchObject({ key: 'timeline.event.readiness.item_missing.codeowners' });
+      expect(event('readiness.item_dismissed', { item: 'pr_template' }, 'bia')).toMatchObject({
+        kind: 'info',
+        text: { key: 'timeline.event.readiness.item_dismissed.pr_template' },
+      });
+      expect(event('readiness.item_restored', { item: 'linter_config' }, 'bia').text).toMatchObject({
+        key: 'timeline.event.readiness.item_restored.linter_config',
+      });
+    });
+
+    it('uses a sentence without "by @who" when nobody is credited for an item that became done', () => {
+      const event = (params: Record<string, string>) =>
+        mapActivityEventToTimelineItem({ id: 'x', type: 'readiness.item_done', repository_name: 'acme/web', params, occurred_at: at });
+
+      expect(event({ item: 'branch_protection' }).text).toMatchObject({ key: 'timeline.event.readiness.item_done.branch_protection.noactor' });
+      expect(event({ item: 'security_policy' }).text).toMatchObject({ key: 'timeline.event.readiness.item_done.noactor' });
+    });
+
+    it('falls back to a generic sentence for an item this client does not know', () => {
+      const item = mapActivityEventToTimelineItem({
+        id: 'x', type: 'readiness.item_done', repository_name: 'acme/web', actor_login: 'ana', params: { item: 'security_policy' }, occurred_at: at,
+      });
+      expect(item.text).toMatchObject({ key: 'timeline.event.readiness.item_done', params: { item: 'security_policy' } });
     });
   });
 });

@@ -1,0 +1,51 @@
+name: AI provider request
+description: Ask for another AI provider for "Brief me" (Resumo por IA).
+title: "AI provider: "
+labels: ["brief-me", "provider-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        "Brief me" sends the reader's owned diffs, the PR conversation and the repository's rule files to the one AI provider the operator configures (ADR-0018). Each new provider is one adapter with its own probe, tests and docs. Tell us which one you need.
+  - type: input
+    id: provider
+    attributes:
+      label: Provider
+      description: The provider or gateway, e.g. "Azure OpenAI", "AWS Bedrock", "Ollama".
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: API documentation
+      description: A link to the API reference for generating text and for reading a model (the probe).
+      placeholder: https://
+    validations:
+      required: true
+  - type: dropdown
+    id: hosting
+    attributes:
+      label: Where does it run?
+      options:
+        - A public cloud API
+        - Self-hosted inside our network
+        - A gateway in front of another provider
+    validations:
+      required: true
+  - type: dropdown
+    id: compatible
+    attributes:
+      label: Does it speak an API PR Follower already supports?
+      description: An OpenAI-compatible or Anthropic-compatible endpoint may only need BRIEF_BASE_URL.
+      options:
+        - I don't know
+        - Anthropic Messages API
+        - OpenAI Chat Completions
+        - Neither
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this provider
+      description: For example, a company rule that code may only go to this provider, cost, or data residency.
+    validations:
+      required: true

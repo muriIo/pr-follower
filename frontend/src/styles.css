@@ -120,6 +120,52 @@ a.pf-check-name:hover { text-decoration: underline; }
 .pf-review { display: flex; align-items: center; gap: 10px; }
 .pf-review.is-stale { opacity: .7; }
 .pf-review-stale { color: var(--text-2); font-size: 12px; }
+
+/* Bot reviews (drawer): one row per finding, open ones on the reader's files first */
+.pf-bot-mine, .pf-bot-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.pf-bot { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.pf-bot.is-closed { opacity: .72; }
+.pf-bot-head { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.pf-bot-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+.pf-bot-avatar { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--elevated); }
+.pf-bot-glyph { color: var(--text-3); padding: 1px; }
+.pf-bot-chevron { flex: none; margin-left: auto; color: var(--text-3); transition: transform .15s ease; }
+.pf-bot-head:hover .pf-bot-chevron { color: var(--text-2); }
+.pf-bot-chevron.is-open { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .pf-bot-chevron { transition: none; } }
+.pf-bot-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.pf-bot-meta { padding-left: 26px; }
+.pf-bot-where { color: var(--text-2); overflow-wrap: anywhere; }
+.pf-bot-text { margin: var(--space-1) 0 0 26px; color: var(--text-2); font-size: 13px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.pf-bot-link { margin-left: 26px; font-size: 12px; color: #93C5FD; text-decoration: underline; text-underline-offset: 2px; }
+.pf-bot-group > summary { cursor: pointer; color: var(--text-2); font-size: 12px; padding: var(--space-1) 0; }
+.pf-bot-group[open] > summary { margin-bottom: var(--space-1); }
+.pf-bot-skels { display: flex; flex-direction: column; gap: var(--space-2); }
+.pf-bot-skel { display: block; height: 38px; border: 1px solid var(--border); border-radius: 8px; background: linear-gradient(90deg, var(--surface) 0%, var(--border) 50%, var(--surface) 100%); background-size: 200% 100%; animation: pf-bot-shimmer 1.4s ease-in-out infinite; }
+.pf-bot-skel:nth-child(2) { width: 86%; }
+.pf-bot-skel:nth-child(3) { width: 72%; }
+@keyframes pf-bot-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .pf-bot-skel { animation: none; } }
+/* "Brief me" (docs/implementation-plan.md §8) */
+.pf-brief-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pf-brief-head .pf-section { margin: 0; }
+.pf-brief-ai { font-size: 11px; color: var(--text-2); }
+.pf-brief-sends, .pf-brief-meta { margin: 6px 0; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.pf-brief-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.pf-brief-generating { display: grid; gap: 8px; justify-items: start; }
+.pf-brief-generating .pf-bot-skels { width: 100%; }
+.pf-brief-summary p { margin: 6px 0; line-height: 1.55; }
+.pf-brief-plain { white-space: pre-wrap; line-height: 1.55; }
+.pf-brief-group h4 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.pf-brief-group ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; line-height: 1.5; }
+.pf-brief-footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+.pf-brief-marks { display: flex; gap: 6px; }
+.pf-brief-stale { color: #FBBF24; }
+.pf-ready-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.pf-ready-settings-title { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.pf-brief-switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.pf-brief-switch input { margin-top: 3px; accent-color: var(--accent, #34D399); }
+.pf-brief-switch-text { display: grid; gap: 2px; }
 .pf-link { color: var(--text-2); font-size: 12px; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
 .pf-link:hover { color: var(--text); text-decoration-color: currentColor; }
 
@@ -139,8 +185,10 @@ a.pf-check-name:hover { text-decoration: underline; }
 .pf-filter:hover { background: var(--surface); color: var(--text); }
 .pf-filter.is-active { color: var(--text); background: var(--surface-hover); border-color: var(--focus); }
 .pf-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; }
-.pf-seat { display: flex; flex-direction: column; min-height: 272px; padding-bottom: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; transition: border-color .3s; }
-.pf-seat.is-fresh { border-color: var(--focus); }
+.pf-seat { position: relative; min-height: 272px; }
+/* Both faces of a seat share this look; the PR face sizes the card and the readiness face is laid over it. */
+.pf-seat-face { display: flex; flex-direction: column; min-height: 272px; padding-bottom: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; transition: border-color .3s; }
+.pf-seat.is-fresh .pf-seat-face { border-color: var(--focus); }
 .pf-seat-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-4) var(--space-4) var(--space-3); }
 .pf-seat-name { min-width: 0; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .pf-seat-ci { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; white-space: nowrap; }
@@ -163,6 +211,70 @@ button.pf-badge:hover { filter: brightness(1.2); }
 .pf-srow-note { font-size: 12px; color: var(--text-2); }
 @container pf-main (max-width: 720px) { .pf-seats { grid-template-columns: minmax(0, 1fr); } }
 .pf-seat-empty { flex: 1; display: flex; align-items: center; padding: 0 8px; color: var(--text-3); }
+/* seat flip: the card turns over to its readiness face (docs/implementation-plan.md §6). Only transform and opacity move. */
+/* A box, not display: contents: the card's IntersectionObserver needs one to see it on screen, and the lift its z-index. */
+app-seat-card { display: block; position: relative; transform-style: preserve-3d; }
+app-seat-card > .pf-seat { height: 100%; }
+app-seat-card.is-lifted { z-index: 3; }
+.pf-seats { perspective: 1200px; }
+.pf-seat { transform-style: preserve-3d; }
+/* The grid stretches every card of a row to the tallest; the flip and the PR face fill that height. */
+.pf-seat-flip { position: relative; height: 100%; min-height: inherit; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.34, 1.3, .64, 1); }
+.pf-seat.is-flipped .pf-seat-flip { transform: rotateY(180deg); }
+.pf-seat-face { position: relative; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.pf-seat-front { height: 100%; }
+.pf-seat-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+.pf-seat-back-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* The shadow sits on its own layer so only its opacity grows while the card lifts. */
+.pf-seat::before { content: ""; position: absolute; inset: 0; border-radius: 8px; box-shadow: 0 18px 40px rgba(0, 0, 0, .55); opacity: 0; pointer-events: none; }
+.pf-seat.is-flipping { animation: pf-seat-lift .6s ease-in-out; }
+.pf-seat.is-flipping::before { animation: pf-seat-shadow .6s ease-in-out; }
+/* The face's edge darkens as it passes 90 degrees. */
+.pf-seat-face::after { content: ""; position: absolute; inset: 0; border-radius: 8px; background: #000; opacity: 0; pointer-events: none; }
+.pf-seat.is-flipping .pf-seat-face::after { animation: pf-seat-edge .6s linear; }
+@keyframes pf-seat-lift { 0%, 100% { transform: scale(1); } 30%, 70% { transform: scale(1.04); } }
+@keyframes pf-seat-shadow { 0%, 100% { opacity: 0; } 30%, 70% { opacity: 1; } }
+@keyframes pf-seat-edge { 0%, 100% { opacity: 0; } 50% { opacity: .55; } }
+/* The top line is the same on both faces so the flip keeps the eye in place; it keeps its height when readiness is unknown. */
+.pf-seat-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 28px; padding: var(--space-3) var(--space-4) 0; }
+.pf-seat-ready { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; border-radius: 6px; color: var(--text-2); font-size: 12px; }
+.pf-seat-ready:hover { color: var(--text); }
+.pf-seat-ready-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-seat-gear, .pf-seat-turnback { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; border: 1px solid var(--border); border-radius: 50%; color: var(--text-3); }
+.pf-seat-gear:hover, .pf-seat-turnback:hover { color: var(--text); border-color: var(--text-3); }
+.pf-seat-gear svg { transition: transform .6s cubic-bezier(.34, 1.3, .64, 1); }
+.pf-seat.is-flipped .pf-seat-gear svg { transform: rotate(90deg); }
+.pf-seat-back-title { margin: 0; min-width: 0; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+.pf-seat-back .pf-seat-top { justify-content: flex-start; gap: var(--space-3); padding-bottom: var(--space-3); }
+.pf-seat-name:focus, .pf-seat-back-title:focus { outline: none; }
+.pf-seat-ready:focus-visible, .pf-seat-gear:focus-visible, .pf-seat-turnback:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Off screen or in a hidden tab the card jumps to its final state. */
+.pf-seat.is-instant .pf-seat-flip, .pf-seat.is-instant .pf-seat-gear svg { transition: none; }
+/* The progress ring: neutral colours, never red. */
+/* A block box: an inline SVG sits on the text baseline and rides above the label it should centre on. */
+app-progress-ring { display: inline-flex; flex: none; }
+.pf-ring { display: block; flex: none; }
+.pf-ring-track { stroke: var(--border); }
+.pf-ring-fill { stroke: var(--text-2); }
+.pf-ring.is-complete .pf-ring-fill { stroke: var(--emerald); }
+.pf-ring-check { stroke: var(--emerald); }
+.pf-ring.is-failed .pf-ring-fill { stroke: var(--text-3); opacity: .5; }
+.pf-ring-unknown { fill: var(--text-3); }
+.pf-ring.is-animated .pf-ring-fill { transition: stroke-dashoffset .5s ease; }
+.pf-ring.is-checking { animation: pf-ring-pulse 1.6s ease-in-out infinite; animation-play-state: paused; }
+.pf-ring.is-checking.is-animated { animation-play-state: running; }
+@keyframes pf-ring-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) {
+  .pf-seat-flip, .pf-seat-gear svg { transition: none; }
+  .pf-seat.is-flipped .pf-seat-flip { transform: none; }
+  .pf-seat.is-flipped .pf-seat-gear svg { transform: none; }
+  .pf-seat.is-flipping, .pf-seat.is-flipping::before, .pf-seat.is-flipping .pf-seat-face::after { animation: none; }
+  .pf-seat-face { backface-visibility: visible; -webkit-backface-visibility: visible; transition: opacity .25s ease; }
+  .pf-seat-back { transform: none; opacity: 0; }
+  .pf-seat.is-flipped .pf-seat-back { opacity: 1; }
+  .pf-seat.is-flipped .pf-seat-front { opacity: 0; }
+  .pf-ring.is-animated .pf-ring-fill { transition: none; }
+}
 .pf-pr { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 7px 8px; border: 1px solid transparent; border-radius: 6px; transition: background-color .12s; }
 .pf-pr:hover { background: var(--surface-hover); }
 .pf-pr.is-sel { border-color: var(--focus); background: var(--surface-hover); }
@@ -316,8 +428,10 @@ button.pf-blast-head { white-space: normal; text-align: left; border-bottom-colo
    them, so the canvas / drawer gaps apply between a view's header, filters and lists. */
 app-sidebar-nav, app-inspection-drawer,
 app-seats-view, app-codeowners-inbox-view, app-dependabot-radar-view, app-timeline-view, app-repository-import-view,
-app-page-header, app-batch-merge-bar, app-seat-card,
-app-dependabot-impact, app-changed-files, app-review-list { display: contents; }
+app-page-header, app-batch-merge-bar,
+app-dependabot-impact, app-changed-files, app-review-list,
+app-pr-brief, app-checks-panel, app-bot-findings, app-drawer-action-notes,
+.pf-drawer-foot > app-cancellable-action { display: contents; }
 /* The dot component wraps its <span>; without this the span is plain inline and renders at 0x0. */
 app-status-dot { display: inline-flex; align-items: center; flex: none; }
 
@@ -366,7 +480,7 @@ app-status-dot { display: inline-flex; align-items: center; flex: none; }
 a.pf-btn { text-decoration: none; }
 
 /* Repository access lost (installation webhooks, ADR-0010) */
-.pf-seat-no-access { border-color: rgba(244, 63, 94, .35); }
+.pf-seat-no-access .pf-seat-face { border-color: rgba(244, 63, 94, .35); }
 .pf-seat-access { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid rgba(244, 63, 94, .35); border-radius: 6px; background: rgba(244, 63, 94, .10); color: #FB7185; font-size: 12px; line-height: 1.4; }
 .pf-seat-access-fix { flex: none; }
 
@@ -421,6 +535,7 @@ app-notification-list { display: contents; }
 .pf-notif-item { --pf-kind: var(--indigo); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--pf-kind); border-radius: 8px; overflow: hidden; }
 .pf-notif-item.is-unread { background: var(--surface-hover); }
 .pf-notif-turn { --pf-kind: var(--indigo); }
+.pf-notif-author { --pf-kind: var(--emerald); }
 .pf-notif-risk { --pf-kind: var(--rose); }
 .pf-notif-involved { --pf-kind: var(--amber); }
 .pf-notif-open { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; padding: var(--space-3); }
@@ -449,3 +564,53 @@ app-notification-list { display: contents; }
 .pf-notif-kind .pf-note { padding-left: 36px; font-size: 12px; }
 .pf-notif-push { font-size: 12px; }
 @media (max-width: 640px) { .pf-notif { width: 100%; border-left: 0; } }
+
+/* readiness face: the body of a seat card's back (docs/implementation-plan.md §6). Motion is transform and opacity only. */
+app-readiness-face { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.pf-ready-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.pf-ready-list.is-stale { opacity: .7; }
+.pf-ready-stale { font-size: 12px; color: var(--text-3); }
+.pf-ready-checking { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--text-2); animation: pf-ready-pulse 1.6s ease-in-out infinite; }
+.pf-ready-failed { padding: var(--space-2) var(--space-3); font-size: 12px; }
+.pf-ready-row { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-2); border-radius: 6px; }
+.pf-ready-row:hover { background: var(--surface-hover); }
+.pf-ready-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.pf-ready-row.is-skipped, .pf-ready-row.is-done { color: var(--text-2); }
+.pf-ready-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--text-3); font-size: 11px; font-weight: 600; line-height: 1; color: var(--text-2); }
+.pf-ready-icon.is-done { color: var(--canvas); background: var(--emerald); border-color: var(--emerald); }
+.pf-ready-icon.is-missing { border-color: var(--amber); }
+.pf-ready-icon.is-unknown { border-style: dashed; }
+.pf-ready-icon.is-not_applicable, .pf-ready-icon.is-dismissed { border-color: var(--border); color: var(--text-3); }
+.pf-ready-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pf-ready-title { font-weight: 500; color: var(--text); }
+.pf-ready-row.is-skipped .pf-ready-title { color: var(--text-2); }
+.pf-ready-evidence, .pf-ready-note { font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
+/* The reason is one line until clicked, then it wraps in full. */
+.pf-ready-why { display: block; max-width: 100%; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-ready-why:hover { color: var(--text); }
+.pf-ready-row.is-open .pf-ready-why { white-space: normal; overflow: visible; }
+.pf-ready-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+.pf-ready-done-toggle { align-self: flex-start; padding: var(--space-1) var(--space-2); font-size: 12px; color: var(--text-2); }
+.pf-ready-done-toggle:hover { color: var(--text); text-decoration: underline; }
+.pf-ready-toast { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: 8px; background: var(--elevated); font-size: 12px; }
+.pf-ready-row.is-ticking .pf-ready-icon { animation: pf-ready-tick .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.pf-ready-row.is-ticking .pf-ready-title { animation: pf-ready-settle 1s ease both; }
+@keyframes pf-ready-tick { from { transform: scale(.6); } to { transform: scale(1); } }
+@keyframes pf-ready-settle { from { opacity: 1; } 60% { opacity: 1; } to { opacity: .6; } }
+@keyframes pf-ready-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) {
+  .pf-ready-checking, .pf-ready-row.is-ticking .pf-ready-icon, .pf-ready-row.is-ticking .pf-ready-title { animation: none; }
+}
+/* Copy template: a copy icon that becomes a green check with a small pop while the template is on the clipboard. */
+.pf-ready-copy { display: inline-flex; align-items: center; gap: 6px; }
+.pf-ready-copy-icon { flex: none; display: block; }
+.pf-ready-copy.is-copied { border-color: color-mix(in srgb, var(--emerald) 55%, transparent); color: var(--emerald); background: color-mix(in srgb, var(--emerald) 12%, transparent); }
+.pf-ready-copy-icon.is-copied rect { fill: var(--emerald); }
+.pf-ready-copy-icon.is-copied path { stroke: var(--canvas); stroke-dasharray: 12; stroke-dashoffset: 12; animation: pf-copy-tick .35s .1s ease-out forwards; }
+.pf-ready-copy-icon.is-copied { animation: pf-copy-pop .4s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes pf-copy-pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes pf-copy-tick { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pf-ready-copy-icon.is-copied { animation: none; }
+  .pf-ready-copy-icon.is-copied path { animation: none; stroke-dashoffset: 0; }
+}

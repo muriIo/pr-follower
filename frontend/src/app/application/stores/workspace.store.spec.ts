@@ -78,6 +78,38 @@ describe('WorkspaceStore (Clean Architecture Reactive Signal Store)', () => {
     expect(store.drawer()!.blasts.length).toBe(7);
   });
 
+  it('lists my own PRs back in my hands in their own section and counts them in Minha Vez', () => {
+    const { prGateway, sseGateway } = createFakeGateways();
+    TestBed.configureTestingModule({
+      providers: [
+        ActionCancellationManager,
+        WorkspaceStore,
+        { provide: PULL_REQUEST_GATEWAY, useValue: prGateway },
+        { provide: LIVE_EVENT_GATEWAY, useValue: sseGateway },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    const locale = TestBed.inject(LocaleStore);
+    loadWorkspaceFixture(store);
+    const base = store.prs().find((p) => !p.dep && p.turn)!;
+    store.prs.set([
+      ...store.prs(),
+      {
+        ...base, id: 900, number: 900, turn: false, merge: 'conflict', muteBadge: undefined, muteTip: undefined,
+        authorTurn: [{ key: 'inbox.authorTurn.changes_requested' }, { key: 'inbox.authorTurn.conflicts' }],
+      },
+    ]);
+
+    expect(store.navCounts().inbox).toBe(3);
+    const cards = store.authorTurnInboxCards();
+    expect(cards.map((c) => c.id)).toEqual([900]);
+    expect(cards[0].authorBadges).toEqual([locale.translate('inbox.authorTurn.changes_requested'), locale.translate('inbox.authorTurn.conflicts')]);
+    expect(cards[0].mergeLabel).toBe(locale.translate('inbox.conflicts'));
+    expect(store.activeInboxCards().some((c) => c.id === 900)).toBe(false);
+    expect(store.mutedInboxCards().some((c) => c.id === 900)).toBe(false);
+    expect(store.activeInboxCards()[0].mergeLabel).toBe(locale.translate('inbox.noConflicts'));
+  });
+
   it('executes PR approval, squash merge, loadWorkspace from API, and supports cooperative cancellation', async () => {
     const { prGateway, sseGateway } = createFakeGateways();
     const fetchWorkspaceSpy = vi.spyOn(prGateway, 'fetchWorkspace');
@@ -192,6 +224,33 @@ describe('WorkspaceStore live session lifecycle (ADR-0010)', () => {
 
     store.startLiveSession();
     expect(connect).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('WorkspaceStore live event hint', () => {
+  it('passes each live event’s type and PR on, numbered, without listing live-only ones', () => {
+    const { prGateway } = createFakeGateways();
+    let emit: ((evt: Omit<TimelineEventItem, 'key' | 't'>) => void) | null = null;
+    const connect = vi.fn((onEvent: (evt: Omit<TimelineEventItem, 'key' | 't'>) => void) => {
+      emit = onEvent;
+      return () => undefined;
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        ActionCancellationManager,
+        WorkspaceStore,
+        { provide: PULL_REQUEST_GATEWAY, useValue: prGateway },
+        { provide: LIVE_EVENT_GATEWAY, useValue: { connect } },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    store.startLiveSession();
+    const before = store.events().length;
+    emit!({ kind: 'info', text: '', repo: 'acme/web', pr: 7, type: 'pull_request.brief_ready', liveOnly: true });
+    expect(store.liveEvent()).toEqual({ type: 'pull_request.brief_ready', pr: 7, seq: 1 });
+    emit!({ kind: 'info', text: '', repo: 'acme/web', pr: 7, type: 'pull_request.brief_ready', liveOnly: true });
+    expect(store.liveEvent()?.seq).toBe(2);
+    expect(store.events().length).toBe(before);
   });
 });
 
@@ -396,7 +455,6 @@ describe('WorkspaceStore truthful PR state', () => {
     const seat = store.allSeats()[0];
     expect(seat.ciLabel).toBe('Sem CI');
     expect(seat.ciDot).toBe('pf-dot');
-    expect(seat.noCodeowners).toBe(true);
 
     store.openPr(11);
     const drawer = store.drawer()!;
@@ -426,7 +484,6 @@ describe('WorkspaceStore truthful PR state', () => {
 
     const seat = store.allSeats()[0];
     expect(seat.ciLabel).toBe('1 CI Falhando'); // failing CI is reported first
-    expect(seat.noCodeowners).toBe(false);
 
     const blocked = (id: number) => {
       store.openPr(id);
@@ -1661,5 +1718,112 @@ describe('WorkspaceStore notifications', () => {
     center.activate([2]);
     expect(store.notice()).toBe(TestBed.inject(LocaleStore).translate('notifications.unfollowed', { repo: 'acme/gone' }));
     expect(store.selectedPrId()).toBeNull();
+  });
+});
+
+describe('WorkspaceStore repository readiness', () => {
+  function setup(repos: readonly RepoInfo[]): WorkspaceStore {
+    TestBed.resetTestingModule(); // a test may ask for several rings
+    const { prGateway, sseGateway } = createFakeGateways();
+    TestBed.configureTestingModule({
+      providers: [
+        ActionCancellationManager,
+        WorkspaceStore,
+        { provide: PULL_REQUEST_GATEWAY, useValue: prGateway },
+        { provide: LIVE_EVENT_GATEWAY, useValue: sseGateway },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    store.repos.set(repos);
+    return store;
+  }
+  const ring = (readiness: RepoInfo['readiness']) => setup([{ id: 7, name: 'acme/web', branch: 'main', readiness }]).allSeats()[0];
+
+  it('hands the seat its repository id, and no ring before the first check was queued', () => {
+    const seat = setup([{ id: 7, name: 'acme/web', branch: 'main' }, { name: 'acme/old', branch: 'main' }]).allSeats();
+
+    expect(seat[0]).toMatchObject({ repoId: 7, readiness: null });
+    expect(seat[1]).toMatchObject({ repoId: null, readiness: null });
+  });
+
+  it('counts what is still pending, pluralised, with an accessible description', () => {
+    expect(ring({ done: 5, applicable: 7, unknown: 1, status: 'done' }).readiness).toEqual({
+      state: 'progress',
+      done: 5,
+      applicable: 7,
+      pending: 2,
+      unknown: 1,
+      label: '5/7 · 2 pendentes',
+      ariaLabel: 'Prontidão do repositório: 5 de 7, 2 pendentes',
+    });
+    expect(ring({ done: 6, applicable: 7, unknown: 0, status: 'done' }).readiness).toMatchObject({
+      label: '6/7 · 1 pendente',
+      ariaLabel: 'Prontidão do repositório: 6 de 7, 1 pendente',
+    });
+  });
+
+  it('reads as ready when every applicable item is done, or when none applies (all unknown or dismissed)', () => {
+    expect(ring({ done: 7, applicable: 7, unknown: 0, status: 'done' }).readiness).toMatchObject({
+      state: 'complete',
+      pending: 0,
+      label: 'pronto',
+      ariaLabel: 'Prontidão do repositório: pronto',
+    });
+    expect(ring({ done: 0, applicable: 0, unknown: 3, status: 'done' }).readiness).toMatchObject({ state: 'complete', pending: 0, label: 'pronto' });
+  });
+
+  it('says "verificando…" while a check is queued or running, and "não verificado" when it failed', () => {
+    for (const status of ['pending', 'checking'] as const) {
+      expect(ring({ done: 5, applicable: 7, unknown: 0, status }).readiness).toMatchObject({
+        state: 'checking',
+        label: 'verificando…',
+        ariaLabel: 'Prontidão do repositório: verificando',
+      });
+    }
+    expect(ring({ done: 5, applicable: 7, unknown: 0, status: 'failed', errorCode: 'rate_limited' }).readiness).toMatchObject({
+      state: 'failed',
+      label: 'não verificado',
+      ariaLabel: 'Prontidão do repositório: não verificado',
+    });
+  });
+
+  it('refreshes the workspace for live-only events without adding them to the timeline', () => {
+    vi.useFakeTimers();
+    try {
+      const { prGateway } = createFakeGateways();
+      const fetchWorkspace = vi.spyOn(prGateway, 'fetchWorkspace');
+      let emit: ((evt: Omit<TimelineEventItem, 'key' | 't'>) => void) | null = null;
+      TestBed.configureTestingModule({
+        providers: [
+          ActionCancellationManager,
+          WorkspaceStore,
+          { provide: PULL_REQUEST_GATEWAY, useValue: prGateway },
+          {
+            provide: LIVE_EVENT_GATEWAY,
+            useValue: {
+              connect: (onEvent: (evt: Omit<TimelineEventItem, 'key' | 't'>) => void) => {
+                emit = onEvent;
+                return () => undefined;
+              },
+            },
+          },
+        ],
+      });
+      const store = TestBed.inject(WorkspaceStore);
+      store.startLiveSession();
+      expect(fetchWorkspace).toHaveBeenCalledTimes(1);
+
+      emit!({ kind: 'info', type: 'repository.readiness_updated', text: 'x', repo: 'acme/web', refreshWorkspace: true, liveOnly: true, fresh: true });
+      vi.advanceTimersByTime(300);
+
+      expect(fetchWorkspace).toHaveBeenCalledTimes(2);
+      expect(store.events()).toEqual([]);
+      expect(store.unreadEvents()).toBe(0);
+
+      emit!({ kind: 'ok', type: 'readiness.item_done', text: 'y', repo: 'acme/web', refreshWorkspace: true, fresh: true });
+      expect(store.events().map((e) => e.type)).toEqual(['readiness.item_done']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

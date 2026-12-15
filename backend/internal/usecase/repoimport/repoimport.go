@@ -6,6 +6,7 @@ package repoimport
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -22,18 +23,19 @@ type ImportableRepository struct {
 }
 
 type UseCase struct {
-	tokens   port.UserTokenSource
-	github   port.GitHubUserAPI
-	repos    port.RepositoryRepository
-	prs      port.PullRequestSnapshotStore
-	checks   port.CheckRunRecorder
-	users    port.UserRepository
-	events   port.EventPublisher
-	files    port.ChangedFilesSyncer
-	reviews  port.ReviewStore
-	analysis port.AnalysisScheduler
-	ciMemory port.CIMemoryStore
-	nowFunc  func() time.Time
+	tokens    port.UserTokenSource
+	github    port.GitHubUserAPI
+	repos     port.RepositoryRepository
+	prs       port.PullRequestSnapshotStore
+	checks    port.CheckRunRecorder
+	users     port.UserRepository
+	events    port.EventPublisher
+	files     port.ChangedFilesSyncer
+	reviews   port.ReviewStore
+	analysis  port.AnalysisScheduler
+	ciMemory  port.CIMemoryStore
+	readiness port.ReadinessRequester
+	nowFunc   func() time.Time
 }
 
 // Option adds an optional collaborator to the import.
@@ -48,6 +50,12 @@ func WithAnalysisScheduler(s port.AnalysisScheduler) Option {
 // (entity.LearnCIPresence), so its next PR waits for CI from the start.
 func WithCIMemory(store port.CIMemoryStore) Option {
 	return func(uc *UseCase) { uc.ciMemory = store }
+}
+
+// WithReadinessRequester has a follow that was saved, and every repository a sync brought in line,
+// queue a readiness check. The check runs in the background queue, never on the import's path.
+func WithReadinessRequester(r port.ReadinessRequester) Option {
+	return func(uc *UseCase) { uc.readiness = r }
 }
 
 // NewUseCase wires the import. files (optional) reads each open PR's changed files, so the
@@ -177,7 +185,19 @@ func (uc *UseCase) Import(ctx context.Context, userID uint64, installationID, gi
 		ActorLogin:     uc.actorLogin(ctx, userID),
 		OccurredAt:     uc.nowFunc().UTC(),
 	})
+	uc.requestReadiness(ctx, repo)
 	return repo, nil
+}
+
+// requestReadiness queues the repository's readiness check. Readiness is secondary: a failure is
+// logged and never fails an import or a sync, whose own work already converged (ADR-0011).
+func (uc *UseCase) requestReadiness(ctx context.Context, repo *entity.Repository) {
+	if uc.readiness == nil || ctx.Err() != nil {
+		return
+	}
+	if err := uc.readiness.RequestReadinessCheck(ctx, repo.ID, ""); err != nil {
+		slog.Warn("queueing the readiness check failed", "repository", repo.FullName, "err", err)
+	}
 }
 
 // backfillStats says what a pass over a repository's open PRs found.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityIconFor } from './activity.models';
+import { activityIconFor, isKnownActivityType } from './activity.models';
 
 describe('activityIconFor', () => {
   it('gives each kind of activity its own icon and tone', () => {
@@ -25,6 +25,16 @@ describe('activityIconFor', () => {
     expect(activityIconFor('repository.access_lost', 'fail')).toEqual({ icon: 'lock', tone: 'fail' });
     expect(activityIconFor('repository.access_suspended', 'fail')).toEqual({ icon: 'lock', tone: 'fail' });
     expect(activityIconFor('repository.access_restored', 'ok')).toEqual({ icon: 'unlock', tone: 'ok' });
+  });
+
+  it('draws the readiness checklist events, and knows the live-only ones', () => {
+    expect(activityIconFor('readiness.item_done', 'ok')).toEqual({ icon: 'approve', tone: 'ok' });
+    expect(activityIconFor('readiness.item_missing', 'info')).toEqual({ icon: 'dot', tone: 'warn' });
+    expect(activityIconFor('readiness.item_dismissed', 'info')).toEqual({ icon: 'snooze', tone: 'info' });
+    expect(activityIconFor('readiness.item_restored', 'info')).toEqual({ icon: 'edit', tone: 'info' });
+    for (const type of ['readiness.item_done', 'readiness.item_missing', 'readiness.item_dismissed', 'readiness.item_restored', 'repository.readiness_status', 'repository.readiness_updated']) {
+      expect(isKnownActivityType(type)).toBe(true);
+    }
   });
 
   it('falls back to a dot coloured by kind for unknown activity', () => {

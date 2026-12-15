@@ -1,3 +1,4 @@
+import { ReadinessSummary } from './readiness.models';
 export type PerspectiveView = 'seats' | 'inbox' | 'radar' | 'timeline' | 'import';
 export type SeatFilterType = 'all' | 'turn' | 'deps';
 
@@ -142,6 +143,8 @@ export interface PullRequestItem {
   readonly claim?: I18nText;
   readonly approvedBy?: string;
   readonly muteBadge?: I18nText;
+  /** Why a PR the user wrote is back in their hands, most pressing first (Sua vez como autor). */
+  readonly authorTurn?: readonly I18nText[];
   readonly muteTip?: I18nText;
   readonly why: I18nText;
   readonly files: readonly ChangedFileItem[];
@@ -169,11 +172,15 @@ export interface PullRequestItem {
 export type RepositoryAccessState = 'active' | 'removed' | 'suspended';
 
 export interface RepoInfo {
+  /** The repository's id: the handle the readiness routes take. */
+  readonly id?: number;
   readonly name: string;
   readonly branch: string;
   readonly access?: RepositoryAccessState;
   /** Unset until the backend has checked the repository for a CODEOWNERS file. */
   readonly codeowners?: CodeownersState;
+  /** The readiness ring; unset until the repository's first check was queued. */
+  readonly readiness?: ReadinessSummary;
 }
 
 export interface TimelineEventItem {
@@ -192,6 +199,8 @@ export interface TimelineEventItem {
   readonly actor?: string;
   /** The event changed what the workspace shows (e.g. repository access), so reload it. */
   readonly refreshWorkspace?: boolean;
+  /** Live-stream only (readiness status and updates): it refreshes the workspace but is not a timeline entry. */
+  readonly liveOnly?: boolean;
 }
 
 export interface WorkspaceDataset {

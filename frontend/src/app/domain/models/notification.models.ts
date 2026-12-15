@@ -1,7 +1,7 @@
 /** What a notification is about (GLOSSARY.md); each kind has its own look and on/off switch. */
-export type NotificationKind = 'turn' | 'risk' | 'involved';
+export type NotificationKind = 'turn' | 'author' | 'risk' | 'involved';
 
-export const NOTIFICATION_KINDS: readonly NotificationKind[] = ['turn', 'risk', 'involved'];
+export const NOTIFICATION_KINDS: readonly NotificationKind[] = ['turn', 'author', 'risk', 'involved'];
 
 /** Why it was created; the wording follows it. */
 export type NotificationReason =
@@ -13,7 +13,12 @@ export type NotificationReason =
   | 'merged'
   | 'closed'
   | 'approval_dismissed'
-  | 'ci_failed';
+  | 'ci_failed'
+  | 'changes_requested'
+  | 'reviewer_commented'
+  | 'own_ci_failed'
+  | 'conflicts'
+  | 'ready_to_merge';
 
 /** One notification as the API keeps it: facts, never text (ADR-0017). */
 export interface NotificationItem {

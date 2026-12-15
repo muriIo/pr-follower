@@ -335,8 +335,8 @@ func TestUserClient_ListPullRequestReviews(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode([]map[string]any{
-			{"id": 1, "user": map[string]any{"login": "bob"}, "state": "APPROVED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:00:00Z"},
-			{"id": 2, "user": map[string]any{"login": "carol"}, "state": "CHANGES_REQUESTED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:05:00Z"},
+			{"id": 1, "user": map[string]any{"login": "bob", "type": "User"}, "state": "APPROVED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:00:00Z"},
+			{"id": 2, "user": map[string]any{"login": "carol", "type": "Bot"}, "state": "CHANGES_REQUESTED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:05:00Z"},
 			{"id": 3, "user": map[string]any{"login": "dave"}, "state": "PENDING", "commit_id": "sha7"},
 			{"id": 4, "user": nil, "state": "COMMENTED", "commit_id": "sha7", "submitted_at": "2026-11-10T09:06:00Z"},
 		})
@@ -355,6 +355,9 @@ func TestUserClient_ListPullRequestReviews(t *testing.T) {
 	if first.GitHubReviewID != 1 || first.ReviewerLogin != "bob" || first.State != entity.ReviewApproved || first.CommitSHA != "sha7" ||
 		!first.SubmittedAt.Equal(time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)) {
 		t.Fatalf("unexpected mapping: %+v", first)
+	}
+	if first.ReviewerType != "User" || reviews[1].ReviewerType != "Bot" || reviews[2].ReviewerType != "" {
+		t.Fatalf("reviewer types not read: %+v", reviews)
 	}
 	if reviews[1].State != entity.ReviewChangesRequested || reviews[2].ReviewerLogin != "" {
 		t.Fatalf("unexpected mapping: %+v", reviews)
@@ -461,5 +464,113 @@ func TestUserClient_ListCommitStatuses(t *testing.T) {
 	cancel()
 	if _, err := c.ListCommitStatuses(canceled, "ghu_a", "acme", "web", "abc123"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled: expected context.Canceled, got %v", err)
+	}
+}
+
+func TestUserClient_ListReviewThreads(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/graphql" || r.Header.Get("Authorization") != "Bearer ghu_a" {
+			t.Errorf("unexpected request %s %s (auth %q)", r.Method, r.URL.Path, r.Header.Get("Authorization"))
+		}
+		var req struct {
+			Query     string         `json:"query"`
+			Variables map[string]any `json:"variables"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.Variables["owner"] != "acme" || req.Variables["name"] != "api" || req.Variables["number"] != float64(7) {
+			t.Errorf("variables = %v", req.Variables)
+		}
+		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"totalCount":130,"nodes":[
+			{"isResolved":true,"isOutdated":false,"path":"api/a.go","line":12,"resolvedBy":{"login":"ana"},
+			 "comments":{"totalCount":3,"nodes":[{"author":{"__typename":"Bot","login":"coderabbitai","avatarUrl":"https://avatars.test/cr"},"body":"Fix it.","url":"https://github.test/c/1"}]}},
+			{"isResolved":false,"isOutdated":true,"path":"web/b.ts","line":null,"resolvedBy":null,
+			 "comments":{"totalCount":1,"nodes":[{"author":null,"body":"ghost","url":"https://github.test/c/2"}]}}
+		]}}}}}`))
+	}))
+	defer server.Close()
+
+	got, err := newUserClient(server).ListReviewThreads(context.Background(), "ghu_a", "acme", "api", 7)
+	if err != nil {
+		t.Fatalf("ListReviewThreads: %v", err)
+	}
+	want := entity.ReviewThreadList{Total: 130, Threads: []entity.ReviewThread{
+		{AuthorLogin: "coderabbitai", AuthorType: "Bot", AuthorAvatarURL: "https://avatars.test/cr", Body: "Fix it.", URL: "https://github.test/c/1",
+			Path: "api/a.go", Line: 12, Resolved: true, ResolvedBy: "ana", CommentCount: 3},
+		{Body: "ghost", URL: "https://github.test/c/2", Path: "web/b.ts", Outdated: true, CommentCount: 1},
+	}}
+	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
+		t.Fatalf("threads =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestUserClient_ListReviewThreadsOnEnterpriseServer(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/graphql" {
+			t.Errorf("path = %s, want GitHub Enterprise Server's /api/graphql", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"totalCount":0,"nodes":[]}}}}}`))
+	}))
+	defer server.Close()
+	c := github.NewUserClient(github.UserClientConfig{APIBaseURL: server.URL + "/api/v3", HTTPClient: server.Client()})
+	if _, err := c.ListReviewThreads(context.Background(), "t", "o", "r", 1); err != nil {
+		t.Fatalf("ListReviewThreads: %v", err)
+	}
+}
+
+func TestUserClient_ListReviewThreadsMapsGraphQLErrors(t *testing.T) {
+	t.Parallel()
+	reset := strconv.FormatInt(time.Now().Add(10*time.Minute).Unix(), 10)
+	cases := []struct {
+		name   string
+		status int
+		header map[string]string
+		body   string
+		want   error
+	}{
+		{"an unknown PR", http.StatusOK, nil,
+			`{"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a PullRequest"}]}`, entity.ErrNotFound},
+		{"a repository the token cannot see", http.StatusOK, nil,
+			`{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a Repository"}]}`, entity.ErrNotFound},
+		{"refused", http.StatusOK, nil, `{"errors":[{"type":"FORBIDDEN","message":"Resource not accessible by integration"}]}`, entity.ErrForbidden},
+		{"rate limited in the body", http.StatusOK, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset},
+			`{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}`, entity.ErrRateLimited},
+		{"rate limited by status", http.StatusForbidden, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset},
+			`{"message":"API rate limit exceeded"}`, entity.ErrRateLimited},
+		{"an expired token", http.StatusUnauthorized, nil, `{"message":"Bad credentials"}`, entity.ErrGitHubTokenExpired},
+		{"another GraphQL error", http.StatusOK, nil, `{"errors":[{"message":"Something went wrong"}]}`, entity.ErrGitHubUnavailable},
+		{"GitHub down", http.StatusBadGateway, nil, `oops`, entity.ErrGitHubUnavailable},
+		{"an unreadable answer", http.StatusOK, nil, `<html>`, entity.ErrGitHubUnavailable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				for k, v := range tc.header {
+					w.Header().Set(k, v)
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+			_, err := newUserClient(server).ListReviewThreads(context.Background(), "t", "o", "r", 1)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestUserClient_ListReviewThreadsHonorsCanceledContext(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("no request expected once the caller gave up")
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := newUserClient(server).ListReviewThreads(ctx, "t", "o", "r", 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }

@@ -314,6 +314,12 @@ type RepositoryFollowers interface {
 	ListFollowerIDs(ctx context.Context, repositoryID uint64) ([]uint64, error)
 }
 
+// ReviewThreadsReader reads a PR's review threads from GitHub with a user token; entity.ErrNotFound
+// for a PR the token cannot see.
+type ReviewThreadsReader interface {
+	ListReviewThreads(ctx context.Context, accessToken, owner, name string, number int) (entity.ReviewThreadList, error)
+}
+
 // PullRequestFilesReader reads a PR's changed files from GitHub with a user token.
 type PullRequestFilesReader interface {
 	ListPullRequestFiles(ctx context.Context, accessToken, owner, name string, number int) ([]entity.ChangedFile, error)
@@ -344,6 +350,84 @@ type AnalysisScheduler interface {
 // user's, or an installation's): entity.ErrNotFound when it does not exist.
 type RepositoryFileReader interface {
 	GetRepositoryFile(ctx context.Context, accessToken, owner, name, path string) ([]byte, error)
+}
+
+// RepositoryTreeReader lists a repository's file paths at a ref in one recursive call (readiness).
+// When GitHub truncates the listing it falls back to entity.ReadinessFallbackDirs and reports
+// Truncated. entity.ErrNotFound for an unknown repository or ref; errors wrap an entity.Err* kind.
+type RepositoryTreeReader interface {
+	ReadTree(ctx context.Context, accessToken, owner, name, ref string) (entity.RepositoryTree, error)
+}
+
+// BranchProtectionReader tells whether a branch requires pull requests: classic protection (the
+// branch's `protected` flag) or an active ruleset with a pull_request rule. A refusal to tell
+// (403 for a missing permission) is not an error: it returns Known false.
+type BranchProtectionReader interface {
+	ReadBranchProtection(ctx context.Context, accessToken, owner, name, branch string) (entity.BranchProtection, error)
+}
+
+// ReadinessStore keeps the readiness checklist: item states, the team's dismissals and the check
+// queue, where every replica sees them (ADR-0012). Writes are idempotent (ADR-0011).
+type ReadinessStore interface {
+	// SaveReadinessItems upserts a repository's item states and returns those whose state changed
+	// (an item stored for the first time is a change with From ""). Nothing changed, nothing returned.
+	SaveReadinessItems(ctx context.Context, repositoryID uint64, items []entity.ReadinessItem) ([]entity.ReadinessChange, error)
+	// ListReadinessItems returns the stored items of the given repositories, keyed by repository id.
+	ListReadinessItems(ctx context.Context, repositoryIDs []uint64) (map[uint64][]entity.ReadinessItem, error)
+
+	// DismissReadinessItem records the dismissal and reports whether it was new (false when the item
+	// was already dismissed: the first dismissal is kept).
+	DismissReadinessItem(ctx context.Context, dismissal entity.ReadinessDismissal) (bool, error)
+	// RestoreReadinessItem removes a dismissal and reports whether there was one.
+	RestoreReadinessItem(ctx context.Context, repositoryID uint64, key entity.ReadinessItemKey) (bool, error)
+	// ListReadinessDismissals returns the dismissals of the given repositories, keyed by repository id.
+	ListReadinessDismissals(ctx context.Context, repositoryIDs []uint64) (map[uint64][]entity.ReadinessDismissal, error)
+
+	// EnqueueReadinessCheck makes the repository's check pending (creating its row) and records
+	// triggerLogin, and reports whether its status changed. A check already pending stays pending
+	// (its trigger is replaced by a non-empty one); a check being run is left alone unless its claim
+	// is older than staleBefore.
+	EnqueueReadinessCheck(ctx context.Context, repositoryID uint64, triggerLogin string, staleBefore time.Time) (bool, error)
+	// EnqueueMissingReadinessChecks creates a pending row for each given repository that has none and
+	// returns the ids it queued (none when every one already has a row).
+	EnqueueMissingReadinessChecks(ctx context.Context, repositoryIDs []uint64) ([]uint64, error)
+	// ClaimReadinessChecks atomically moves up to limit pending checks (and checking ones claimed
+	// before staleBefore) to checking, claimed at now with one more attempt, and returns them. Two
+	// replicas never claim the same check.
+	ClaimReadinessChecks(ctx context.Context, limit int, now, staleBefore time.Time) ([]entity.ReadinessCheck, error)
+	// FinishReadinessCheck records how a claimed check ended (Status done or failed, CheckedSHA,
+	// ProtectionCheckedAt, ErrorCode, FinishedAt), or hands an unfinished claim back to the queue
+	// (Status pending: a rate limit stopped the batch). It changes nothing unless the check is still
+	// checking with that claim (claimedAt): a check re-queued or re-claimed meanwhile wins.
+	FinishReadinessCheck(ctx context.Context, check entity.ReadinessCheck, claimedAt time.Time) (bool, error)
+	// ListReadinessChecks returns the queue rows of the given repositories, keyed by repository id
+	// (a repository without a row is absent).
+	ListReadinessChecks(ctx context.Context, repositoryIDs []uint64) (map[uint64]entity.ReadinessCheck, error)
+}
+
+// ReviewActivityReader summarises stored reviews per repository since a time (the review_bot item).
+type ReviewActivityReader interface {
+	// ReviewActivitySince returns, per given repository, whether any review and any bot review
+	// (entity.PullRequestReview.IsBot) were submitted on its PRs at or after since. Repositories
+	// without reviews are present with a zero ReviewActivity.
+	ReviewActivitySince(ctx context.Context, repositoryIDs []uint64, since time.Time) (map[uint64]entity.ReviewActivity, error)
+}
+
+// ReadinessRequester asks for readiness checks; the hooks (import, push, sync, workspace load)
+// depend on it. It never blocks on the check itself: checks run in the background queue.
+type ReadinessRequester interface {
+	// RequestReadinessCheck queues a check of the repository, crediting triggerLogin ("" for none).
+	RequestReadinessCheck(ctx context.Context, repositoryID uint64, triggerLogin string) error
+	// EnsureReadinessChecks queues a first check for every given repository that never had one,
+	// and starts working through the queue when anything is pending.
+	EnsureReadinessChecks(ctx context.Context, repositoryIDs []uint64) error
+}
+
+// ReadinessSummaryReader gives the workspace snapshot each repository's ring: counts over the
+// stored items (the review_bot item evaluated fresh from stored reviews), minus dismissals, and
+// the check status. A repository never checked yet is absent.
+type ReadinessSummaryReader interface {
+	ReadinessSummaries(ctx context.Context, repositoryIDs []uint64) (map[uint64]entity.ReadinessSummary, error)
 }
 
 // CodeownersRefresher re-reads a repository's CODEOWNERS and updates the cached rules.
@@ -415,4 +499,97 @@ type SingleRunner interface {
 	// TryRun runs fn and returns true when no other replica holds the named lock; otherwise it returns
 	// false without running fn. The lock is released when fn returns.
 	TryRun(ctx context.Context, lockID int64, fn func(ctx context.Context) error) (bool, error)
+}
+
+// BriefModel is the operator's AI provider, the only way company code leaves the deployment
+// (ADR-0018). Every failure wraps an entity.ErrBrief* kind.
+type BriefModel interface {
+	// Brief sends the prompt (built only by service.BuildBriefPrompt) and returns the raw answer.
+	Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.BriefText, error)
+	// Probe proves, without spending model tokens, that the provider answers, accepts the key and
+	// serves the model: nil, or entity.ErrBriefKeyRefused, ErrBriefModelNotFound or
+	// ErrBriefProviderUnavailable.
+	Probe(ctx context.Context) error
+}
+
+// BriefStatusStore keeps the provider status per configuration fingerprint, shared by every
+// replica (ADR-0012).
+type BriefStatusStore interface {
+	// GetBriefStatus is entity.ErrNotFound when the configuration was never recorded.
+	GetBriefStatus(ctx context.Context, fingerprint string) (entity.BriefProviderStatus, error)
+	// SaveBriefStatus records the status (and releases a probe claim) and reports whether its state
+	// or problems changed: a replica saving what another already saved changes nothing (ADR-0011).
+	SaveBriefStatus(ctx context.Context, status entity.BriefProviderStatus) (bool, error)
+	// ClaimBriefProbe lets one replica probe: it creates the row when missing (as status) and claims
+	// it when next_check_at is not after now and no claim newer than staleBefore holds it.
+	ClaimBriefProbe(ctx context.Context, status entity.BriefProviderStatus, replica string, now, staleBefore time.Time) (bool, error)
+}
+
+// BriefStore keeps briefs, their usage and the repositories that turned them off (ADR-0012).
+type BriefStore interface {
+	// GetBrief is entity.ErrNotFound when no brief has the key.
+	GetBrief(ctx context.Context, key entity.BriefKey) (entity.Brief, error)
+	// LatestBrief is the newest brief of the PR for those owned files and locale, any head;
+	// entity.ErrNotFound when there is none.
+	LatestBrief(ctx context.Context, prID uint64, ownedFilesHash, locale string) (entity.Brief, error)
+	// ClaimBrief starts run b.RunID on b's key (status generating) when no row holds it, the row
+	// failed, its claim is older than staleBefore, or replace is true and the row is ready. It
+	// reports whether the claim was made; a live claim or a ready brief (without replace) wins.
+	ClaimBrief(ctx context.Context, b entity.Brief, replace bool, staleBefore time.Time) (bool, error)
+	// FinishBrief stores how run b.RunID ended (ready or failed) and reports whether the run still
+	// held the claim.
+	FinishBrief(ctx context.Context, b entity.Brief) (bool, error)
+	// RestoreBrief ends run runID by putting back the ready brief it was replacing, and reports
+	// whether there was one; another run's row is left alone.
+	RestoreBrief(ctx context.Context, key entity.BriefKey, runID string) (bool, error)
+	// ReleaseBrief ends run runID without a brief (a cancel): the one it was replacing is restored,
+	// otherwise the row goes. It reports whether the run still held the claim; another run's row is
+	// left alone.
+	ReleaseBrief(ctx context.Context, key entity.BriefKey, runID string) (bool, error)
+	// RecordBriefUsage counts a finished generation once per run id.
+	RecordBriefUsage(ctx context.Context, userID uint64, runID string, at time.Time) error
+	// CountBriefUsage is how many generations the user finished at or after since.
+	CountBriefUsage(ctx context.Context, userID uint64, since time.Time) (int, error)
+	// GetBriefOptout is entity.ErrNotFound when the repository's briefs are on.
+	GetBriefOptout(ctx context.Context, repositoryID uint64) (entity.BriefOptout, error)
+	// DisableBriefs records the opt-out and reports whether it was new (the first one is kept).
+	DisableBriefs(ctx context.Context, optout entity.BriefOptout, userID uint64) (bool, error)
+	// EnableBriefs removes the opt-out and reports whether there was one.
+	EnableBriefs(ctx context.Context, repositoryID uint64) (bool, error)
+}
+
+// PullRequestConversationReader reads, with a user token, what a brief needs of a PR live: its
+// description, conversation comments, reviews and review threads with replies (never stored).
+type PullRequestConversationReader interface {
+	ReadPullRequestConversation(ctx context.Context, accessToken, owner, name string, number int) (entity.PullRequestConversation, error)
+}
+
+// RepositoryFileAtRefReader reads a file at a branch or commit; entity.ErrNotFound when it does not exist.
+type RepositoryFileAtRefReader interface {
+	GetRepositoryFileAt(ctx context.Context, accessToken, owner, name, path, ref string) ([]byte, error)
+}
+
+// UserReader reads a stored user.
+type UserReader interface {
+	GetByID(ctx context.Context, id uint64) (*entity.User, error)
+}
+
+// PullRequestFinder finds a stored PR by repository and number; entity.ErrNotFound when unknown.
+type PullRequestFinder interface {
+	GetByRepoAndNumber(ctx context.Context, repoID uint64, number int) (*entity.PullRequest, error)
+}
+
+// ChangedFilesLister reads the stored changed files of PRs (see ChangedFilesStore).
+type ChangedFilesLister interface {
+	ListChangedFiles(ctx context.Context, prIDs []uint64) (map[uint64]entity.PRChangedFiles, error)
+}
+
+// ReviewLister reads the stored reviews of PRs (see ReviewStore).
+type ReviewLister interface {
+	ListReviews(ctx context.Context, prIDs []uint64) (map[uint64][]entity.PullRequestReview, error)
+}
+
+// ReadinessItemsReader reads the stored readiness items (see ReadinessStore).
+type ReadinessItemsReader interface {
+	ListReadinessItems(ctx context.Context, repositoryIDs []uint64) (map[uint64][]entity.ReadinessItem, error)
 }
