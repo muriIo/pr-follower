@@ -41,6 +41,11 @@ func TestCheckBriefSettings_ReportsEveryProblemAtOnce(t *testing.T) {
 		{"plain http to a private address", map[string]string{"BRIEF_PROVIDER": "anthropic", "BRIEF_API_KEY": "k", "BRIEF_BASE_URL": "http://10.0.3.7:8000/v1"}, []string{}, "unchecked"},
 		{"bad numbers", map[string]string{"BRIEF_PROVIDER": "anthropic", "BRIEF_API_KEY": "k", "BRIEF_DAILY_LIMIT_PER_USER": "lots", "BRIEF_MAX_INPUT_BYTES": "5"}, []string{"daily_limit_invalid", "max_input_invalid"}, "misconfigured"},
 		{"another provider's key is only a warning", map[string]string{"BRIEF_PROVIDER": "anthropic", "BRIEF_API_KEY": "AIzaSyX"}, []string{"key_other_provider"}, "unchecked"},
+		{"valid openai-compatible gateway", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_API_KEY": "sk-proj-x", "BRIEF_MODEL": "gpt-5.1", "BRIEF_BASE_URL": "https://api.openai.com/v1"}, []string{}, "unchecked"},
+		{"openai needs a base url and a model", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_API_KEY": "sk-x"}, []string{"model_missing", "base_url_missing"}, "misconfigured"},
+		{"self-hosted openai-compatible server needs no key", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_MODEL": "llama3.3", "BRIEF_BASE_URL": "http://localhost:11434/v1"}, []string{}, "unchecked"},
+		{"a public openai-compatible server needs a key", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_MODEL": "m", "BRIEF_BASE_URL": "https://llm.example.com/v1"}, []string{"key_missing"}, "misconfigured"},
+		{"an anthropic key on openai is only a warning", map[string]string{"BRIEF_PROVIDER": "openai", "BRIEF_API_KEY": "sk-ant-x", "BRIEF_MODEL": "m", "BRIEF_BASE_URL": "https://gw.example.com/v1"}, []string{"key_other_provider"}, "unchecked"},
 		{"everything wrong", map[string]string{"BRIEF_PROVIDER": "claude", "BRIEF_BASE_URL": "http://api.example.com", "BRIEF_MAX_INPUT_BYTES": "x"}, []string{"provider_unknown", "key_missing", "base_url_insecure", "max_input_invalid"}, "misconfigured"},
 	}
 	for _, c := range cases {

@@ -39,11 +39,13 @@ type BriefConfigProblem struct {
 var briefProviders = []struct {
 	name, model string
 	built       bool
+	// needsBaseURL: the provider has no single API host (an OpenAI-compatible server is anywhere).
+	needsBaseURL bool
 }{
-	{"anthropic", "claude-sonnet-5-5", true},
-	{"openai", "", false},
-	{"opencode", "", false},
-	{"gemini", "", false},
+	{"anthropic", "claude-sonnet-5-5", true, false},
+	{"openai", "", true, true},
+	{"opencode", "", false, false},
+	{"gemini", "", false, false},
 }
 
 const (
@@ -87,10 +89,16 @@ func CheckBriefSettings(getenv func(string) string) BriefSettings {
 		}
 		known = true
 		if !p.built {
-			add("provider_not_available", "BRIEF_PROVIDER", "BRIEF_PROVIDER %q is planned but not in this version: use anthropic, or upgrade to a version that ships it", s.Provider)
+			add("provider_not_available", "BRIEF_PROVIDER", "BRIEF_PROVIDER %q is planned but not in this version: use anthropic or openai, or upgrade to a version that ships it", s.Provider)
 		}
 		if s.Model == "" {
 			s.Model = p.model
+		}
+		if p.built && s.Model == "" {
+			add("model_missing", "BRIEF_MODEL", "BRIEF_PROVIDER is %q but BRIEF_MODEL is empty: name the model the server serves (as GET /models lists it)", s.Provider)
+		}
+		if p.needsBaseURL && s.BaseURL == "" {
+			add("base_url_missing", "BRIEF_BASE_URL", "BRIEF_PROVIDER is %q but BRIEF_BASE_URL is empty: set the API root the server documents, /v1 included, like http://localhost:11434/v1", s.Provider)
 		}
 	}
 	if !known {
@@ -100,7 +108,7 @@ func CheckBriefSettings(getenv func(string) string) BriefSettings {
 		}
 		add("provider_unknown", "BRIEF_PROVIDER", "BRIEF_PROVIDER %q is not a provider: %svalid values are %s", s.Provider, suggestion, validProviders())
 	}
-	if s.APIKey == "" {
+	if s.APIKey == "" && !(s.Provider == "openai" && selfHosted(s.BaseURL)) {
 		add("key_missing", "BRIEF_API_KEY", "BRIEF_PROVIDER is %q but BRIEF_API_KEY is empty: set the provider's API key", s.Provider)
 	}
 	if s.BaseURL != "" {
@@ -120,6 +128,12 @@ func CheckBriefSettings(getenv func(string) string) BriefSettings {
 		}
 	}
 	return s
+}
+
+// selfHosted: a server on localhost or a private address, which often takes no key (Ollama, vLLM).
+func selfHosted(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && raw != "" && isLocalHost(u.Hostname())
 }
 
 func checkBriefBaseURL(raw string, add func(code, variable, format string, args ...any)) {

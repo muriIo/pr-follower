@@ -1,0 +1,246 @@
+// Package openai is the "Brief me" provider adapter for OpenAI-compatible Chat Completions APIs
+// (ADR-0018): OpenAI itself, gateways such as LiteLLM, or a self-hosted vLLM or Ollama. Briefs go
+// only to the operator's BRIEF_BASE_URL, with their key and model.
+package openai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/murilo/pr-follower/backend/internal/domain/entity"
+	"github.com/murilo/pr-follower/backend/internal/domain/port"
+	"github.com/murilo/pr-follower/backend/internal/infrastructure/resilience"
+)
+
+// DefaultHost is OpenAI's own API host, for an operator who points BRIEF_BASE_URL at it.
+const DefaultHost = "api.openai.com"
+
+// requestTimeout bounds one call: a brief is a short answer, the probe a single read.
+const requestTimeout = 90 * time.Second
+
+// maxRetryWait is the longest Retry-After waited for inside a request; a longer one is reported
+// with its time so the reader can come back.
+const maxRetryWait = 10 * time.Second
+
+// maxBody caps what is read from the provider (a model list or one completion).
+const maxBody = 8 << 20
+
+// Config is the operator's setting. APIKey is a secret: it is sent only to BaseURL and never logged.
+// BaseURL is the API root the server documents, "/v1" included (https://api.openai.com/v1).
+type Config struct {
+	APIKey     string
+	Model      string
+	BaseURL    string
+	HTTPClient *http.Client
+	Backoff    resilience.BackoffConfig
+}
+
+// Model is the port.BriefModel for an OpenAI-compatible API.
+type Model struct {
+	cfg  Config
+	base string
+	http *http.Client
+}
+
+var _ port.BriefModel = (*Model)(nil)
+
+// New builds the adapter.
+func New(cfg Config) *Model {
+	client := cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: requestTimeout}
+	}
+	return &Model{cfg: cfg, base: strings.TrimRight(cfg.BaseURL, "/"), http: client}
+}
+
+// Probe lists the served models (GET /models) and looks for the configured one: it spends no tokens
+// and proves the API answers, the key is accepted and the model is served. A GET, so it is retried.
+func (m *Model) Probe(ctx context.Context) error {
+	_, err := resilience.Retry(ctx, m.cfg.Backoff, func(reqCtx context.Context) (struct{}, error) {
+		body, err := m.call(reqCtx, http.MethodGet, "/models", nil, true)
+		if err != nil {
+			return struct{}{}, err
+		}
+		var list struct {
+			Data []struct {
+				ID string `json:"id"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &list); err != nil {
+			return struct{}{}, resilience.Permanent(fmt.Errorf("%w: %s did not answer with a model list", entity.ErrBriefProviderUnavailable, m.host()))
+		}
+		for _, model := range list.Data {
+			if model.ID == m.cfg.Model {
+				return struct{}{}, nil
+			}
+		}
+		return struct{}{}, resilience.Permanent(fmt.Errorf("%w: %s does not serve %q", entity.ErrBriefModelNotFound, m.host(), m.cfg.Model))
+	})
+	return err
+}
+
+// chatRequest has no tools and no streaming: the model can only answer text, in one piece.
+type chatRequest struct {
+	Model               string        `json:"model"`
+	Messages            []chatMessage `json:"messages"`
+	MaxCompletionTokens int           `json:"max_completion_tokens"`
+}
+
+type chatMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+type chatResponse struct {
+	Choices []struct {
+		Message struct {
+			Content *string `json:"content"`
+			Refusal *string `json:"refusal"`
+		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
+	} `json:"choices"`
+}
+
+// Brief sends the prompt (POST /chat/completions). A POST that costs money, so it is repeated only
+// when the provider said it was not processed (a rate limit with Retry-After, ADR-0011).
+func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.BriefText, error) {
+	if err := ctx.Err(); err != nil {
+		return entity.BriefText{}, context.Cause(ctx)
+	}
+	payload, err := json.Marshal(chatRequest{
+		Model: m.cfg.Model,
+		Messages: []chatMessage{
+			{Role: "system", Content: prompt.System},
+			{Role: "user", Content: prompt.User},
+		},
+		MaxCompletionTokens: prompt.MaxOutputTokens,
+	})
+	if err != nil {
+		return entity.BriefText{}, fmt.Errorf("%w: encode the request: %w", entity.ErrBriefProviderUnavailable, err)
+	}
+	body, err := resilience.RetryNonIdempotent(ctx, m.cfg.Backoff, func(reqCtx context.Context) ([]byte, error) {
+		return m.call(reqCtx, http.MethodPost, "/chat/completions", payload, false)
+	})
+	if err != nil {
+		return entity.BriefText{}, err
+	}
+	var resp chatResponse
+	if err := json.Unmarshal(body, &resp); err != nil || len(resp.Choices) == 0 {
+		return entity.BriefText{}, fmt.Errorf("%w: %s did not answer with a completion", entity.ErrBriefProviderUnavailable, m.host())
+	}
+	choice := resp.Choices[0]
+	if (choice.Message.Refusal != nil && *choice.Message.Refusal != "") || choice.FinishReason == "content_filter" {
+		return entity.BriefText{}, fmt.Errorf("%w: the model declined to write this brief", entity.ErrBriefProviderUnavailable)
+	}
+	if choice.Message.Content == nil {
+		return entity.BriefText{}, fmt.Errorf("%w: the model answered no text", entity.ErrBriefProviderUnavailable)
+	}
+	return entity.BriefText{Text: *choice.Message.Content}, nil
+}
+
+// apiError is the error body OpenAI-compatible servers answer with.
+type apiError struct {
+	Error struct {
+		Message string `json:"message"`
+		Code    any    `json:"code"`
+	} `json:"error"`
+}
+
+// call sends one request and maps any failure to an entity.ErrBrief* kind (ADR-0013 carried to the
+// provider by ADR-0018), marked for resilience: retryable (idempotent), retry-after, or permanent.
+func (m *Model) call(ctx context.Context, method, path string, payload []byte, idempotent bool) ([]byte, error) {
+	var reqBody io.Reader
+	if payload != nil {
+		reqBody = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, m.base+path, reqBody)
+	if err != nil {
+		return nil, resilience.Permanent(fmt.Errorf("%w: build the request to %s", entity.ErrBriefProviderUnavailable, m.host()))
+	}
+	req.Header.Set("Authorization", "Bearer "+m.cfg.APIKey)
+	req.Header.Set("Accept", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := m.http.Do(req)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, resilience.Permanent(context.Cause(ctx))
+		}
+		// No answer at all (DNS, refused connection, timeout). The URL error is left out: it names
+		// the path only, never the key, but the host says enough.
+		wrapped := fmt.Errorf("%w: %s did not answer", entity.ErrBriefProviderUnavailable, m.host())
+		if idempotent {
+			return nil, wrapped
+		}
+		return nil, resilience.Permanent(wrapped)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, resilience.Permanent(context.Cause(ctx))
+		}
+		return nil, resilience.Permanent(fmt.Errorf("%w: read the answer of %s", entity.ErrBriefProviderUnavailable, m.host()))
+	}
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return body, nil
+	}
+	detail := errorDetail(body, resp.StatusCode)
+	switch resp.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return nil, resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefKeyRefused, detail))
+	case http.StatusNotFound:
+		if method == http.MethodPost && strings.Contains(strings.ToLower(detail), "model") {
+			return nil, resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefModelNotFound, detail))
+		}
+		return nil, resilience.Permanent(fmt.Errorf("%w: %s has no %s route (check BRIEF_BASE_URL)", entity.ErrBriefProviderUnavailable, m.host(), path))
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		wait, told := retryAfter(resp.Header)
+		retry := &entity.BriefRetryError{RetryAt: time.Now().Add(wait), Detail: detail}
+		if told && wait <= maxRetryWait {
+			return nil, resilience.RetryAfter(retry, wait)
+		}
+		if idempotent {
+			return nil, retry
+		}
+		return nil, resilience.Permanent(retry)
+	}
+	wrapped := fmt.Errorf("%w: %s (status %d)", entity.ErrBriefProviderUnavailable, detail, resp.StatusCode)
+	if idempotent && resp.StatusCode >= 500 {
+		return nil, wrapped
+	}
+	return nil, resilience.Permanent(wrapped)
+}
+
+// errorDetail is the provider's message, or the status when the body is not an API error.
+func errorDetail(body []byte, status int) string {
+	var e apiError
+	if json.Unmarshal(body, &e) == nil && e.Error.Message != "" {
+		return e.Error.Message
+	}
+	return http.StatusText(status)
+}
+
+// retryAfter reads Retry-After in seconds; without one it suggests a minute.
+func retryAfter(h http.Header) (time.Duration, bool) {
+	if secs, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After"))); err == nil && secs >= 0 {
+		return time.Duration(secs) * time.Second, true
+	}
+	return time.Minute, false
+}
+
+func (m *Model) host() string {
+	if u, err := url.Parse(m.base); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return "the provider"
+}

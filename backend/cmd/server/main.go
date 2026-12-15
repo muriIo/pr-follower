@@ -17,6 +17,7 @@ import (
 	"github.com/murilo/pr-follower/backend/internal/adapter/analyzer/blastradius"
 	"github.com/murilo/pr-follower/backend/internal/adapter/analyzer/nodejs"
 	anthropicbrief "github.com/murilo/pr-follower/backend/internal/adapter/briefmodel/anthropic"
+	openaibrief "github.com/murilo/pr-follower/backend/internal/adapter/briefmodel/openai"
 	"github.com/murilo/pr-follower/backend/internal/adapter/crypto"
 	"github.com/murilo/pr-follower/backend/internal/adapter/github"
 	httpadapter "github.com/murilo/pr-follower/backend/internal/adapter/http"
@@ -397,6 +398,10 @@ func newBriefModel(s config.BriefSettings) port.BriefModel {
 	switch s.Provider {
 	case string(entity.BriefProviderAnthropic):
 		return anthropicbrief.New(anthropicbrief.Config{
+			APIKey: s.APIKey, Model: s.Model, BaseURL: s.BaseURL, Backoff: resilience.DefaultBackoffConfig(),
+		})
+	case string(entity.BriefProviderOpenAI):
+		return openaibrief.New(openaibrief.Config{
 			APIKey: s.APIKey, Model: s.Model, BaseURL: s.BaseURL, Backoff: resilience.DefaultBackoffConfig(),
 		})
 	}
