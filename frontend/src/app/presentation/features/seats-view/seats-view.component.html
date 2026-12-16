@@ -32,12 +32,15 @@
 <div class="pf-seats">
   @for (s of store.seats(); track s.name) {
     <app-seat-card #card [seat]="s" (openRadar)="store.setPerspective('radar')" (fixAccess)="store.setPerspective('import')">
-      <!-- Built on the card's first flip (then kept for the turn back), so a page load fetches no checklist.
+      <!-- Built on the card's first flip (then kept for the turn back), so a page load fetches no checklist,
+           only the code that shows one.
            ngProjectAs: nested control flow is not matched by the card's [readinessFace] slot on its own. -->
       <ng-container ngProjectAs="[readinessFace]">
         @if (s.repoId && s.readiness) {
-          @defer (when card.flipped()) {
+          @defer (when card.flipped(); prefetch on idle) {
             <app-readiness-face [repoId]="s.repoId" [repoName]="s.name" [branch]="s.branch" [animate]="card.animate()" />
+          } @error {
+            <app-load-error />
           }
         }
       </ng-container>

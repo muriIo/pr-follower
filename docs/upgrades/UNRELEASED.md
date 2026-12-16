@@ -16,6 +16,8 @@ From **v0.4.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 - **A brief the provider refuses is logged**: a warning `brief: the provider made no brief` with the provider, model, host, code and the provider's explanation, without the key or the prompt.
 
 - **The panel compresses its own files** (JS, CSS, texts), so a first visit downloads far less. Nothing to set. API responses and the event stream stay uncompressed on purpose: if your TLS proxy compresses, keep `/api/` out of it ([`production-setup.md`](../production-setup.md) §8).
+- **Views, the PR panel and the notification center are separate files**, fetched in the background after sign-in. Nothing to set.
+- **A tab left open across an upgrade** may say that part of the panel could not be loaded, with a button to reload the page: the files of the earlier version are gone.
 
 ## Check that it worked
 

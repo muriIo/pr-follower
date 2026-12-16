@@ -293,6 +293,8 @@
   "notice.pr.closed": "PR #{pr} was closed on GitHub without merging. The panel was closed.",
   "notice.pr.mergedByYou": "PR #{pr} squash-merged.",
   "notice.dismiss": "Dismiss",
+  "loadError.text": "This part of the panel could not be loaded. The connection may have failed, or a new version was installed.",
+  "loadError.reload": "Reload the page",
   "drawer.silenceCi.passed": "CI has already passed for this PR: there is nothing to wait for.",
   "drawer.silenceCi.none": "No CI was reported for this commit, so there is nothing to wait for.",
   "actions.error.own_pull_request": "You can't approve your own PR.",
