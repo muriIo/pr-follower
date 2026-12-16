@@ -332,6 +332,8 @@ const DEFAULT_PT_BR_DICTIONARY: Readonly<Record<string, string>> = {
   "notice.pr.closed": "O PR #{pr} foi fechado no GitHub sem mesclar. O painel foi fechado.",
   "notice.pr.mergedByYou": "PR #{pr} mesclado via squash.",
   "notice.dismiss": "Dispensar",
+  "loadError.text": "Não foi possível carregar esta parte do painel. A conexão pode ter falhado ou uma nova versão foi instalada.",
+  "loadError.reload": "Recarregar a página",
   "drawer.silenceCi.passed": "O CI deste PR já passou: não há o que esperar.",
   "drawer.silenceCi.none": "Nenhum CI foi reportado para este commit, então não há o que esperar.",
   "drawer.reviews": "Revisões",

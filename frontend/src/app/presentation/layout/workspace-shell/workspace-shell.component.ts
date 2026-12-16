@@ -5,8 +5,10 @@ import { RepositoryImportStore } from '../../../application/stores/repository-im
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 import { CodeownersInboxViewComponent } from '../../features/codeowners-inbox-view/codeowners-inbox-view.component';
 import { DependabotRadarViewComponent } from '../../features/dependabot-radar-view/dependabot-radar-view.component';
+import { LoadErrorComponent } from '../../common/load-error/load-error.component';
 import { NoticeBarComponent } from '../../common/notice-bar/notice-bar.component';
 import { InspectionDrawerComponent } from '../../features/inspection-drawer/inspection-drawer.component';
+import { TranslatePipe } from '../../../infrastructure/i18n/json-translation.gateway';
 import { LoginViewComponent } from '../../features/login-view/login-view.component';
 import { NotificationCenterComponent } from '../../features/notification-center/notification-center.component';
 import { RepositoryImportViewComponent } from '../../features/repository-import-view/repository-import-view.component';
@@ -26,7 +28,9 @@ import { SidebarNavComponent } from '../sidebar-nav/sidebar-nav.component';
     TimelineViewComponent,
     RepositoryImportViewComponent,
     InspectionDrawerComponent,
+    LoadErrorComponent,
     NoticeBarComponent,
+    TranslatePipe,
     NotificationCenterComponent,
   ],
   templateUrl: './workspace-shell.component.html',

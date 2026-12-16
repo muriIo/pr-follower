@@ -362,6 +362,7 @@ Whatever you use, it must:
 4. Neither buffer nor compress `/api/v1/events/stream` (Server-Sent Events). The API sends a heartbeat every 25 s, so an idle timeout of 60 s or more keeps the stream open. A proxy that cuts streams after a maximum duration is tolerated: the browser reconnects and reloads.
 5. Wait at least **300 s** for a response on `/api/*`, load balancer idle timeouts included: approve, merge and batch merge wait on GitHub, and the panel allows them 300 s.
 6. Pass cookies through untouched and cache nothing under `/api/`.
+7. Leave `/api/` uncompressed. The panel already compresses its own files (JS, CSS, texts), so the proxy needs no compression at all; compressing API responses could leak a secret through their length (BREACH).
 
 The panel sends no HSTS header; add one at the proxy if you want it.
 

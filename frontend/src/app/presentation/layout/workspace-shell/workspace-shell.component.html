@@ -19,32 +19,72 @@
         @if (store.notice(); as notice) {
           <app-notice-bar [text]="notice" (dismissed)="store.dismissNotice()" />
         }
-        @switch (store.view()) {
-          @case ('seats') {
-            <app-seats-view />
-          }
-          @case ('inbox') {
+        <!-- The first view comes with the page. The others are separate downloads, fetched in the background
+             once the workspace is up, so opening one does not wait. -->
+        @if (store.view() === 'seats') {
+          <app-seats-view />
+        }
+        @defer (when store.view() === 'inbox'; prefetch on idle) {
+          @if (store.view() === 'inbox') {
             <app-codeowners-inbox-view />
           }
-          @case ('radar') {
+        } @error {
+          @if (store.view() === 'inbox') {
+            <app-load-error />
+          }
+        }
+        @defer (when store.view() === 'radar'; prefetch on idle) {
+          @if (store.view() === 'radar') {
             <app-dependabot-radar-view />
           }
-          @case ('timeline') {
+        } @error {
+          @if (store.view() === 'radar') {
+            <app-load-error />
+          }
+        }
+        @defer (when store.view() === 'timeline'; prefetch on idle) {
+          @if (store.view() === 'timeline') {
             <app-timeline-view />
           }
-          @case ('import') {
+        } @error {
+          @if (store.view() === 'timeline') {
+            <app-load-error />
+          }
+        }
+        @defer (when store.view() === 'import'; prefetch on idle) {
+          @if (store.view() === 'import') {
             <app-repository-import-view />
+          }
+        } @error {
+          @if (store.view() === 'import') {
+            <app-load-error />
           }
         }
       </div>
     </main>
 
-    @if (store.drawer(); as d) {
-      <app-inspection-drawer [drawer]="d" />
+    @defer (when store.drawer() !== null; prefetch on idle) {
+      @if (store.drawer(); as d) {
+        <app-inspection-drawer [drawer]="d" />
+      }
+    } @error {
+      @if (store.drawer()) {
+        <aside class="pf-drawer" [attr.aria-label]="'drawer.ariaLabel' | t">
+          <div class="pf-drawer-body"><app-load-error /></div>
+        </aside>
+      }
     }
 
-    @if (notifications.isOpen()) {
-      <app-notification-center />
+    @defer (when notifications.isOpen(); prefetch on idle) {
+      @if (notifications.isOpen()) {
+        <app-notification-center />
+      }
+    } @error {
+      @if (notifications.isOpen()) {
+        <aside class="pf-notif" [attr.aria-label]="'notifications.title' | t">
+          <div class="pf-notif-body"><app-load-error /></div>
+        </aside>
+      }
     }
   </div>
 }
