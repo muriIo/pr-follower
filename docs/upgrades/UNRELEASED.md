@@ -15,6 +15,10 @@ From **v0.4.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 - **"Brief me" says when the AI provider is overloaded** or limiting requests, with a time to try again only when the provider gives one. The API code is `brief_provider_busy`, which used to be `brief_provider_unavailable`.
 - **A brief the provider refuses is logged**: a warning `brief: the provider made no brief` with the provider, model, host, code and the provider's explanation, without the key or the prompt.
 
+- **The panel compresses its own files** (JS, CSS, texts), so a first visit downloads far less. Nothing to set. API responses and the event stream stay uncompressed on purpose: if your TLS proxy compresses, keep `/api/` out of it ([`production-setup.md`](../production-setup.md) §8).
+
 ## Check that it worked
+
+- The panel compresses its files: `curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' https://app.example.com/i18n/en-US.json` shows `content-encoding: gzip`.
 
 ## Roll back
