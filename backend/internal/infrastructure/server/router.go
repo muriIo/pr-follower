@@ -40,6 +40,7 @@ func NewChiRouter(h *httpadapter.Handler, allowedOrigin string) http.Handler {
 			private.Post("/sync", h.StartSync)
 			private.Get("/sync", h.GetSync)
 			private.Delete("/sync", h.CancelSync)
+			private.Post("/repositories/{id}/sync", h.SyncRepository)
 			private.Delete("/repositories/{id}/follow", h.UnfollowRepository)
 			private.Get("/repositories/{owner}/{name}/pulls/{number}/files", h.ListPullRequestFiles)
 			private.Get("/repositories/{owner}/{name}/pulls/{number}/bot-findings", h.ListBotFindings)

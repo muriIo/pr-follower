@@ -376,3 +376,45 @@ func TestResync_StopsAtGitHubsRateLimitAndSaysWhenToComeBack(t *testing.T) {
 		t.Fatalf("the result says when the limit resets: %v, want %v", res.RateLimitedUntil, resetAt)
 	}
 }
+
+func TestResyncRepository_SyncsOnlyThatOne(t *testing.T) {
+	t.Parallel()
+	w := followedWeb(t)
+	if _, err := w.uc.Import(context.Background(), userID, 20, 201); err != nil {
+		t.Fatal(err)
+	}
+	w.listOnly(7, 8)
+	w.api.pulls = map[string]entity.RemotePullRequestState{"acme/web#9": {Open: false}}
+	w.api.listPRsErr = map[string]error{"acme/api": entity.ErrNotFound} // reading the other one would fail
+
+	res, err := w.uc.ResyncRepository(context.Background(), userID, w.repo.ID)
+	if err != nil || res.Repositories != 1 || res.Closed != 1 || len(res.Failed) != 0 {
+		t.Fatalf("ResyncRepository() = %+v, %v", res, err)
+	}
+	if w.pr(9).State != entity.PRStateClosed {
+		t.Fatalf("PR 9 = %q", w.pr(9).State)
+	}
+	again, err := w.uc.ResyncRepository(context.Background(), userID, w.repo.ID)
+	if err != nil || again.Added+again.Updated+again.Closed+again.Merged != 0 {
+		t.Fatalf("a second sync changes nothing: %+v, %v", again, err)
+	}
+}
+
+func TestResyncRepository_RefusesWhatTheUserDoesNotFollowAndReportsFailures(t *testing.T) {
+	t.Parallel()
+	w := followedWeb(t)
+	if _, err := w.uc.ResyncRepository(context.Background(), userID, w.repo.ID+99); !errors.Is(err, entity.ErrNotFound) {
+		t.Fatalf("not followed: %v", err)
+	}
+	limit := &entity.RateLimitedError{ResetAt: time.Now().Add(time.Hour)}
+	w.api.listPRsErr = map[string]error{"acme/web": limit}
+	var limited *entity.RateLimitedError
+	if _, err := w.uc.ResyncRepository(context.Background(), userID, w.repo.ID); !errors.As(err, &limited) {
+		t.Fatalf("the failure is the answer, with its reset time: %v", err)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := w.uc.ResyncRepository(canceled, userID, w.repo.ID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation, got %v", err)
+	}
+}

@@ -2,14 +2,16 @@ import { Injectable, inject } from '@angular/core';
 import { SessionExpiryMonitor } from '../../application/use-cases/session-expiry.monitor';
 import { ActionRequestOptions, PullRequestGateway, ReviewActionChoice } from '../../domain/gateways/workspace.gateways';
 import { ActionError, toActionErrorCode } from '../../domain/models/action-error.models';
-import { ChangedFileItem, SyncStatus, WorkspaceDataset } from '../../domain/models/workspace.models';
+import { ChangedFileItem, SyncResult, SyncStatus, WorkspaceDataset } from '../../domain/models/workspace.models';
 import { PermanentError, retryWithJitter } from '../resilience/jitter-backoff';
 import {
   ApiPullRequestFileDto,
+  ApiSyncResultDto,
   ApiSyncStatusDto,
   ApiWorkspaceResponseDto,
   mapApiWorkspaceResponseToDataset,
   mapPullRequestFile,
+  mapSyncResult,
   mapSyncStatus,
 } from './workspace-api.mapper';
 
@@ -58,6 +60,11 @@ export class HttpPullRequestGateway implements PullRequestGateway {
   async startSync(options?: ActionRequestOptions): Promise<{ started: boolean; status: SyncStatus }> {
     const res = await this.postAction<{ started?: boolean; status?: ApiSyncStatusDto }>('/api/v1/sync', {}, options);
     return { started: res?.started ?? false, status: mapSyncStatus(res?.status) };
+  }
+
+  async syncRepository(repositoryId: number, options?: ActionRequestOptions): Promise<SyncResult> {
+    const res = await this.postAction<{ result?: ApiSyncResultDto }>(`/api/v1/repositories/${repositoryId}/sync`, {}, options);
+    return mapSyncResult(res?.result ?? {});
   }
 
   async syncStatus(options?: ActionRequestOptions): Promise<SyncStatus> {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -586,6 +587,53 @@ func TestBrief_KeyRefusedFailsTheBriefAndMovesTheStatusAtOnce(t *testing.T) {
 	}
 	if n, _ := f.store.CountBriefUsage(context.Background(), ana.ID, t0.Add(-time.Hour)); n != 0 {
 		t.Fatal("a failure is not counted")
+	}
+}
+
+func TestBrief_NoCreditsFailsTheBriefAndLeavesTheProviderReady(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if err := f.uc.ProbeIfDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.model.err = fmt.Errorf("%w: credit balance is too low", entity.ErrBriefNoCredits)
+	if _, err := f.uc.Generate(context.Background(), ana, "acme/web", 5, "pt-BR", false); !errors.Is(err, entity.ErrBriefNoCredits) {
+		t.Fatalf("err = %v", err)
+	}
+	view, _ := f.uc.Get(context.Background(), ana, "acme/web", 5, "pt-BR")
+	if view.Brief == nil || view.Brief.ErrorCode != "brief_no_credits" {
+		t.Fatalf("failed brief: %+v", view.Brief)
+	}
+	// Credits can come back at any moment and no probe sees them: the next try goes through.
+	f.model.err = nil
+	if view, err := f.uc.Generate(context.Background(), ana, "acme/web", 5, "pt-BR", false); err != nil || view.Brief.Status != entity.BriefReady {
+		t.Fatalf("after adding credits: %+v, %v", view.Brief, err)
+	}
+}
+
+// Not parallel: it reads the default logger.
+func TestBrief_AFailureIsLoggedWithTheProvidersWordsButNoCode(t *testing.T) {
+	var out strings.Builder
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	defer slog.SetDefault(old)
+
+	f := newFixture(t)
+	f.model.err = fmt.Errorf("%w: credit balance is too low", entity.ErrBriefNoCredits)
+	_, _ = f.uc.Generate(context.Background(), ana, "acme/web", 5, "pt-BR", false)
+	for _, want := range []string{"credit balance is too low", "code=brief_no_credits", "provider=anthropic", "model=claude-sonnet-5-5", "host=api.anthropic.com"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the log misses %q: %s", want, out.String())
+		}
+	}
+
+	// Some servers quote the request they refuse.
+	out.Reset()
+	f.gh.files[0].Patch = "+const secretAlgorithm = computeTheThing(42)"
+	f.model.err = fmt.Errorf("%w: invalid input: 'const secretAlgorithm = computeTheThing(42)'", entity.ErrBriefProviderUnavailable)
+	_, _ = f.uc.Generate(context.Background(), ana, "acme/web", 5, "en-US", false)
+	if strings.Contains(out.String(), "secretAlgorithm") || !strings.Contains(out.String(), "code=brief_provider_unavailable") {
+		t.Errorf("the log quotes the prompt, or says nothing: %s", out.String())
 	}
 }
 

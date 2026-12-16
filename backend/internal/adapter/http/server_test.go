@@ -1427,6 +1427,48 @@ func TestTurnEngine_MinhaVezHoldsOnlyPRsTouchingMyFiles(t *testing.T) {
 	}
 }
 
+// A PR closed on GitHub leaves the workspace, and a reopened one comes back, with no sync.
+func TestPullRequestWebhook_CloseAndReopenMoveThePRWithoutASync(t *testing.T) {
+	t.Parallel()
+	ts := setupTestRouter(t)
+	octocat := ts.signIn(t)
+	if rec := ts.do(t, http.MethodPost, "/api/v1/repositories/import", `{"installation_id":20,"github_repo_id":900}`, octocat); rec.Code != http.StatusOK {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body.String())
+	}
+	var pr entity.PullRequest
+	open := func() int {
+		t.Helper()
+		var body struct {
+			Snapshot triage.WorkspaceSnapshot `json:"snapshot"`
+		}
+		rec := ts.do(t, http.MethodGet, "/api/v1/workspace", "", octocat)
+		if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&body) != nil {
+			t.Fatalf("workspace: %d", rec.Code)
+		}
+		if len(body.Snapshot.InboxWaitingOnMe) > 0 {
+			pr = body.Snapshot.InboxWaitingOnMe[0].PullRequest
+		}
+		return len(body.Snapshot.InboxWaitingOnMe)
+	}
+	if open() != 1 {
+		t.Fatal("PR 42 starts as octocat's turn")
+	}
+	for i, step := range []struct {
+		action, state string
+		want          int
+	}{{"closed", "closed", 0}, {"reopened", "open", 1}} {
+		payload := fmt.Sprintf(`{"action":%q,"number":42,"pull_request":{"id":%d,"number":42,"title":%q,"state":%q,"merged":false,"updated_at":"2026-12-15T10:0%d:00Z",`+
+			`"user":{"login":%q},"head":{"sha":%q},"base":{"ref":%q}},"repository":{"id":900,"full_name":"acme/web"},"sender":{"login":"alice"}}`,
+			step.action, pr.GitHubPRID, pr.Title, step.state, i, pr.AuthorLogin, pr.HeadSHA, pr.BaseRef)
+		if rec := ts.postWebhook(t, "pull_request", payload); rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: %d %s", step.action, rec.Code, rec.Body.String())
+		}
+		if got := open(); got != step.want {
+			t.Errorf("after %s: %d PRs waiting, want %d", step.action, got, step.want)
+		}
+	}
+}
+
 func TestTurnEngine_ReviewWebhooksMovePRsAwayFromMinhaVez(t *testing.T) {
 	t.Parallel()
 	ts := setupTestRouter(t)
@@ -2110,6 +2152,44 @@ func TestSync_RunsInTheBackgroundAndBringsTheWorkspaceInLineWithGitHub(t *testin
 	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodDelete} {
 		if rec := ts.do(t, method, "/api/v1/sync", "", nil); rec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s /sync signed out: %d", method, rec.Code)
+		}
+	}
+}
+
+func TestSyncRepository_BringsOneRepositoryInLineWithGitHub(t *testing.T) {
+	t.Parallel()
+	ts := setupTestRouter(t)
+	session := ts.signIn(t)
+	rec := ts.do(t, http.MethodPost, "/api/v1/repositories/import", `{"installation_id":20,"github_repo_id":900}`, session)
+	var imported struct {
+		Repository entity.Repository `json:"repository"`
+	}
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&imported) != nil {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body.String())
+	}
+	path := fmt.Sprintf("/api/v1/repositories/%d/sync", imported.Repository.ID)
+
+	ts.ended.set(42, "closed")
+	rec = ts.do(t, http.MethodPost, path, "", session)
+	var body struct {
+		Result map[string]any `json:"result"`
+	}
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&body) != nil || body.Result["closed"] != float64(1) || body.Result["repositories"] != float64(1) {
+		t.Fatalf("sync: %d %v", rec.Code, body)
+	}
+
+	for name, c := range map[string]struct {
+		path   string
+		cookie *http.Cookie
+		want   int
+	}{
+		"not a number":            {"/api/v1/repositories/web/sync", session, http.StatusBadRequest},
+		"unknown":                 {"/api/v1/repositories/9999/sync", session, http.StatusNotFound},
+		"followed by nobody else": {path, ts.signInAs(t, "other"), http.StatusNotFound},
+		"signed out":              {path, nil, http.StatusUnauthorized},
+	} {
+		if rec := ts.do(t, http.MethodPost, c.path, "", c.cookie); rec.Code != c.want {
+			t.Errorf("%s: %d, want %d", name, rec.Code, c.want)
 		}
 	}
 }

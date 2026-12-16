@@ -9,6 +9,18 @@ server {
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
+    # Compression is for the panel's own files, which are public and the same for everyone. Never turn it on
+    # for /api/: a compressed response that mixes a secret with text an attacker chose leaks the secret
+    # through its length (BREACH), and the event stream must not be held back by a compressor.
+    # The last two lines keep it working behind a CDN or a proxy that speaks HTTP/1.0.
+    gzip off;
+    gzip_types application/javascript text/javascript text/css application/json image/svg+xml;
+    gzip_min_length 1024;
+    gzip_comp_level 5;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_http_version 1.0;
+
     location = /healthz {
         access_log off;
         default_type text/plain;
@@ -18,6 +30,7 @@ server {
     # Server-Sent Events: no buffering, long-lived connection.
     location = /api/v1/events/stream {
         proxy_pass ${API_UPSTREAM};
+        gzip off;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
@@ -30,6 +43,7 @@ server {
 
     location /api/ {
         proxy_pass ${API_UPSTREAM};
+        gzip off;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -43,12 +57,14 @@ server {
     }
 
     location = /index.html {
+        gzip on;
         add_header Cache-Control "no-cache" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-Frame-Options "DENY" always;
     }
 
     location / {
+        gzip on;
         try_files $uri $uri/ /index.html;
     }
 }

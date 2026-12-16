@@ -58,8 +58,9 @@ For 3.2 add a slow workflow to the default branch (a fork PR runs the base branc
 
 1. `make dev` stack stopped (`docker compose -f docker-compose.local.yml stop api`). On GitHub: open a PR, merge another, push a commit to a third, then start the API again.
 2. Click **Sincronizar**. **Pass:** progress shows "Sincronizando n de m: owner/repo", the new PR appears, the merged one closes, the third shows the new head commit and fresh checks.
-3. Cancel a sync midway: the panel stops and `GET /api/v1/sync` reports it cancelled.
-4. **Rate-limit headers:** `gh api rate_limit` shows what is left. Real exhaustion is slow to reach; instead confirm the headers the client reads with `curl -si -H "Authorization: Bearer $(gh auth token)" https://api.github.com/rate_limit | grep -i x-ratelimit`. `X-RateLimit-Remaining` and `X-RateLimit-Reset` must be present. Optional: lower the margin with many repositories until a sync answers `429 rate_limited` with `retry_at` and names the repositories left.
+3. Close and reopen a PR with the smee client stopped, clicking the sync button on that repository's card after each. **Pass:** the PR leaves the card and comes back, the result shows on that card only, and no other repository is read.
+4. Cancel a sync midway: the panel stops and `GET /api/v1/sync` reports it cancelled.
+5. **Rate-limit headers:** `gh api rate_limit` shows what is left. Real exhaustion is slow to reach; instead confirm the headers the client reads with `curl -si -H "Authorization: Bearer $(gh auth token)" https://api.github.com/rate_limit | grep -i x-ratelimit`. `X-RateLimit-Remaining` and `X-RateLimit-Reset` must be present. Optional: lower the margin with many repositories until a sync answers `429 rate_limited` with `retry_at` and names the repositories left.
 
 Watch the header while the API is stopped: within a minute it must leave "Ao vivo (SSE)" for "reconectando" (a silent stream is reopened after 60s), and after the restart come back and reload the workspace.
 

@@ -170,6 +170,7 @@ func (m *Model) Brief(ctx context.Context, prompt entity.BriefPrompt) (entity.Br
 type apiError struct {
 	Error struct {
 		Message string `json:"message"`
+		Type    string `json:"type"`
 		Code    any    `json:"code"`
 	} `json:"error"`
 }
@@ -220,7 +221,10 @@ func (m *Model) call(ctx context.Context, method, target string, payload []byte,
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return body, nil
 	}
-	detail := errorDetail(body, resp.StatusCode)
+	detail := briefmodel.Detail(errorDetail(body, resp.StatusCode), m.cfg.APIKey)
+	if noCredits(body, resp.StatusCode) {
+		return nil, resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefNoCredits, detail))
+	}
 	switch resp.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return nil, resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefKeyRefused, detail))
@@ -231,7 +235,10 @@ func (m *Model) call(ctx context.Context, method, target string, payload []byte,
 		return nil, resilience.Permanent(fmt.Errorf("%w: %s has nothing at %s (is the API address right, /v1 included?)", entity.ErrBriefProviderUnavailable, m.host(), req.URL.Path))
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		wait, told := retryAfter(resp.Header)
-		retry := &entity.BriefRetryError{RetryAt: time.Now().Add(wait), Detail: detail}
+		retry := &entity.BriefRetryError{Detail: detail}
+		if told {
+			retry.RetryAt = time.Now().Add(wait)
+		}
 		if told && wait <= maxRetryWait {
 			return nil, resilience.RetryAfter(retry, wait)
 		}
@@ -256,12 +263,30 @@ func errorDetail(body []byte, status int) string {
 	return http.StatusText(status)
 }
 
-// retryAfter reads Retry-After in seconds; without one it suggests a minute.
+// noCredits reports whether the provider will not answer until someone pays or raises a limit.
+// OpenAI says so with a 429, like a rate limit, told apart by its code; OpenCode with a 402.
+func noCredits(body []byte, status int) bool {
+	if status == http.StatusPaymentRequired {
+		return true
+	}
+	var e apiError
+	if status != http.StatusTooManyRequests || json.Unmarshal(body, &e) != nil {
+		return false
+	}
+	switch e.Error.Code {
+	case "credit_balance_exhausted", "insufficient_quota", "organization_spend_limit_exceeded",
+		"project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded":
+		return true
+	}
+	return e.Error.Type == "insufficient_quota"
+}
+
+// retryAfter reads Retry-After in seconds (false without one).
 func retryAfter(h http.Header) (time.Duration, bool) {
 	if secs, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After"))); err == nil && secs >= 0 {
 		return time.Duration(secs) * time.Second, true
 	}
-	return time.Minute, false
+	return 0, false
 }
 
 func (m *Model) host() string {

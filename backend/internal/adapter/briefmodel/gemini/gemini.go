@@ -248,6 +248,7 @@ func (m *Model) classify(resp *http.Response, body []byte, idempotent bool) erro
 	if detail == "" {
 		detail = http.StatusText(resp.StatusCode)
 	}
+	detail = briefmodel.Detail(detail, m.cfg.APIKey)
 	keyInvalid := false
 	for _, d := range e.Error.Details {
 		keyInvalid = keyInvalid || d.Reason == "API_KEY_INVALID"
@@ -256,11 +257,16 @@ func (m *Model) classify(resp *http.Response, body []byte, idempotent bool) erro
 	case keyInvalid, resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
 		// A wrong key is a 400 here, told apart from a bad request only by its reason.
 		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefKeyRefused, detail))
+	case resp.StatusCode == http.StatusPaymentRequired: // the Prepay balance is empty
+		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefNoCredits, detail))
 	case resp.StatusCode == http.StatusNotFound && e.Error.Status == "NOT_FOUND":
 		return resilience.Permanent(fmt.Errorf("%w: %s", entity.ErrBriefModelNotFound, detail))
 	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode == http.StatusServiceUnavailable:
 		wait, told := retryDelay(resp.Header, e)
-		retry := &entity.BriefRetryError{RetryAt: time.Now().Add(wait), Detail: detail}
+		retry := &entity.BriefRetryError{Detail: detail}
+		if told {
+			retry.RetryAt = time.Now().Add(wait)
+		}
 		if told && wait <= maxRetryWait {
 			return resilience.RetryAfter(retry, wait)
 		}
@@ -276,8 +282,8 @@ func (m *Model) classify(resp *http.Response, body []byte, idempotent bool) erro
 	return resilience.Permanent(wrapped)
 }
 
-// retryDelay is when to come back: the body's RetryInfo ("34s"), else Retry-After in seconds, else a
-// suggested minute.
+// retryDelay is when to come back: the body's RetryInfo ("34s"), else Retry-After in seconds
+// (false without either).
 func retryDelay(h http.Header, e apiError) (time.Duration, bool) {
 	for _, d := range e.Error.Details {
 		if wait, err := time.ParseDuration(d.RetryDelay); err == nil && wait >= 0 {
@@ -287,5 +293,5 @@ func retryDelay(h http.Header, e apiError) (time.Duration, bool) {
 	if secs, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After"))); err == nil && secs >= 0 {
 		return time.Duration(secs) * time.Second, true
 	}
-	return time.Minute, false
+	return 0, false
 }

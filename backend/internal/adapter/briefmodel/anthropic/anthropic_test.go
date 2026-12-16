@@ -27,11 +27,17 @@ const (
 		"content":[{"type":"text","text":"{\"summary\":[\"o"}],"usage":{"input_tokens":10,"output_tokens":10}}`
 	emptyBody = `{"id":"msg_04","type":"message","role":"assistant","model":"claude-sonnet-5-5","stop_reason":"end_turn",
 		"content":[],"usage":{"input_tokens":10,"output_tokens":0}}`
-	authError      = `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_1"}`
-	permError      = `{"type":"error","error":{"type":"permission_error","message":"key cannot use this model"}}`
-	notFoundError  = `{"type":"error","error":{"type":"not_found_error","message":"model: claude-nope"}}`
-	rateError      = `{"type":"error","error":{"type":"rate_limit_error","message":"rate limited"}}`
-	overloadError  = `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`
+	authError     = `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_1"}`
+	permError     = `{"type":"error","error":{"type":"permission_error","message":"key cannot use this model"}}`
+	notFoundError = `{"type":"error","error":{"type":"not_found_error","message":"model: claude-nope"}}`
+	rateError     = `{"type":"error","error":{"type":"rate_limit_error","message":"rate limited"}}`
+	overloadError = `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`
+	// Seen live (2026-12-15) with a valid key of an organization that never bought credits: no error_code.
+	noCredits      = `{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_2"}`
+	ownLimit       = `{"type":"error","error":{"type":"invalid_request_error","message":"You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."}}`
+	billing        = `{"type":"error","error":{"type":"billing_error","message":"Check your payment details"}}`
+	tierCap        = `{"type":"error","error":{"type":"rate_limit_error","message":"You have reached your API usage limits: ...","details":{"error_code":"enforced_spend_limit_reached"}}}`
+	contractCap    = `{"type":"error","error":{"type":"rate_limit_error","message":"limit","details":{"error_code":"contract_spend_limit_reached"}}}`
 	invalidRequest = `{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long"}}`
 )
 
@@ -200,6 +206,11 @@ func TestBrief_MapsFailures(t *testing.T) {
 		{401, authError, entity.ErrBriefKeyRefused},
 		{404, notFoundError, entity.ErrBriefModelNotFound},
 		{400, invalidRequest, entity.ErrBriefProviderUnavailable},
+		{400, noCredits, entity.ErrBriefNoCredits},
+		{400, ownLimit, entity.ErrBriefNoCredits},
+		{402, billing, entity.ErrBriefNoCredits},
+		{429, tierCap, entity.ErrBriefNoCredits},
+		{429, contractCap, entity.ErrBriefNoCredits},
 		{200, refusalBody, entity.ErrBriefProviderUnavailable},
 		{200, cutBody, entity.ErrBriefProviderUnavailable},
 		{200, emptyBody, entity.ErrBriefProviderUnavailable},
@@ -267,3 +278,33 @@ func TestModel_BriefMayTakeMinutesAProbeMayNot(t *testing.T) {
 type spy func(*http.Request) (*http.Response, error)
 
 func (f spy) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A gateway may repeat the key it was sent; errors are logged and shown, so it never gets that far.
+func TestBrief_AnErrorNeverRepeatsTheKey(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"type":"x","message":"bad key sk-ant-test here"}}`))
+	}))
+	defer server.Close()
+	_, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	if err == nil || strings.Contains(err.Error(), "sk-ant-test") || !strings.Contains(err.Error(), "bad key") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestBrief_OverloadedWithoutATimeInventsNone(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`))
+	}))
+	defer server.Close()
+	_, err := newModel(server).Brief(context.Background(), entity.BriefPrompt{System: "s", User: "u", MaxOutputTokens: 10})
+	var retry *entity.BriefRetryError
+	if !errors.As(err, &retry) || !retry.RetryAt.IsZero() {
+		t.Fatalf("busy, with no time the provider did not give: %v", err)
+	}
+}

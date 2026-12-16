@@ -463,7 +463,7 @@ func validateADR0008And0009FrontendIfPresent(repoRoot string, report *Validation
 			name := e.Name()
 			if strings.HasSuffix(name, ".spec.ts") {
 				hasSpec = true
-			} else if name != "index.ts" && name != "app.config.ts" && name != "app.routes.ts" {
+			} else if name != "index.ts" && name != "app.config.ts" {
 				hasImpl = true
 			}
 		}

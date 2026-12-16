@@ -145,8 +145,13 @@ func TestBrief_ProviderFailuresKeepTheirCode(t *testing.T) {
 	bs.model.err = &entity.BriefRetryError{RetryAt: at, Detail: "overloaded"}
 	rec := bs.call(http.MethodPost, "/api/v1/repositories/acme/web/pulls/42/brief", `{}`, session)
 	body := decode[map[string]string](t, rec)
-	if rec.Code != http.StatusBadGateway || body["code"] != "brief_provider_unavailable" || body["retry_at"] != at.Format(time.RFC3339) {
+	if rec.Code != http.StatusBadGateway || body["code"] != "brief_provider_busy" || body["retry_at"] != at.Format(time.RFC3339) {
 		t.Fatalf("unavailable: %d %v", rec.Code, body)
+	}
+	bs.model.err = entity.ErrBriefNoCredits
+	rec = bs.call(http.MethodPost, "/api/v1/repositories/acme/web/pulls/42/brief", `{}`, session)
+	if body := decode[map[string]string](t, rec); rec.Code != http.StatusBadGateway || body["code"] != "brief_no_credits" {
+		t.Fatalf("no credits: %d %v", rec.Code, body)
 	}
 }
 

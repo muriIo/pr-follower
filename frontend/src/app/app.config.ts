@@ -1,6 +1,4 @@
 import { ApplicationConfig, Provider, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter } from '@angular/router';
-import { routes } from './app.routes';
 import { LocaleStore } from './application/stores/locale.store';
 import {
   AUTH_GATEWAY,
@@ -42,7 +40,6 @@ export function provideAppGateways(): Provider[] {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes),
     ...provideAppGateways(),
     // The first render needs the whole dictionary: the built-in one covers only part of the UI.
     provideAppInitializer(() => inject(LocaleStore).load()),
