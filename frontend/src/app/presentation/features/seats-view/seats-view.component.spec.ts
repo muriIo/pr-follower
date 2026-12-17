@@ -9,6 +9,7 @@ import {
 } from '../../../domain/gateways/workspace.gateways';
 import { SeatsViewComponent } from './seats-view.component';
 import { loadWorkspaceFixture, OFF_BRIEF_GATEWAY } from '../../../testing/workspace-fixtures';
+import { pressAndHold, quickPress } from '../../../testing/press-and-hold';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 
 describe('SeatsViewComponent', () => {
@@ -57,6 +58,14 @@ describe('SeatsViewComponent', () => {
     filterBtns[1].click();
     fixture.detectChanges();
     expect(el.querySelectorAll('app-seat-card').length).toBe(2);
+
+    // Syncing every repository is expensive: it takes a hold.
+    const runSync = vi.spyOn(fixture.componentInstance.store, 'runSync').mockResolvedValue(undefined);
+    const sync = el.querySelector('app-page-header app-cancellable-action button') as HTMLButtonElement;
+    quickPress(sync);
+    expect(runSync).not.toHaveBeenCalled();
+    pressAndHold(sync);
+    expect(runSync).toHaveBeenCalledTimes(1);
 
     // "+ Importar repositório" opens the Vercel-style import screen
     (el.querySelector('#pf-import-open') as HTMLButtonElement).click();

@@ -5,6 +5,7 @@ import {
   SeatCardViewModel,
   SeatReadinessViewModel,
 } from '../../../../application/stores/workspace.store';
+import { pressAndHold, quickPress } from '../../../../testing/press-and-hold';
 import { SeatCardComponent } from './seat-card.component';
 
 describe('SeatCardComponent', () => {
@@ -59,6 +60,7 @@ describe('SeatCardComponent', () => {
           quickTip: '',
           quickLabel: 'Aprovar',
           quickDis: 'false',
+          quickTone: 'approve',
           open: openSpy,
           quick: quickSpy,
         },
@@ -79,6 +81,13 @@ describe('SeatCardComponent', () => {
     const rowBtn = el.querySelector('.pf-srow-open') as HTMLButtonElement;
     rowBtn.click();
     expect(openSpy).toHaveBeenCalledTimes(1);
+
+    const quickBtn = el.querySelector('.pf-srow-act button') as HTMLButtonElement;
+    expect(quickBtn.getAttribute('data-hold-tone')).toBe('approve');
+    quickPress(quickBtn);
+    expect(quickSpy).not.toHaveBeenCalled();
+    pressAndHold(quickBtn);
+    expect(quickSpy).toHaveBeenCalledTimes(1);
 
     const depBtn = el.querySelector('.pf-kpis button.pf-badge') as HTMLButtonElement;
     depBtn.click();

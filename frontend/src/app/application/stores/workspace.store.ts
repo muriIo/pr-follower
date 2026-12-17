@@ -160,6 +160,8 @@ export interface SeatStreamRowViewModel {
   readonly quickLabel: string;
   /** 'true' while the merge waits for GitHub to count the approval just made. */
   readonly quickDis: string;
+  /** What the quick button does, which is also its colour. */
+  readonly quickTone: 'approve' | 'merge';
   readonly open: () => void;
   readonly quick: () => void;
 }
@@ -703,6 +705,7 @@ export class WorkspaceStore {
             quickTip: mine && cooldown > 0 ? this.t('drawer.mergeCooldown', { seconds: cooldown }) : mine ? this.t('seats.quickTip.merge') : this.t('seats.quickTip.approve'),
             quickLabel: mine ? (cooldown > 0 ? `Squash (${cooldown}s)` : 'Squash') : this.t('seats.quick.approve'),
             quickDis: mine && cooldown > 0 ? 'true' : 'false',
+            quickTone: mine ? 'merge' : 'approve',
             open: () => this.openPr(p.id),
             quick: () => {
               if (mine && this.mergeCooldownSeconds(p.id) > 0) {

@@ -15,6 +15,7 @@ import {
 import { SeatCardViewModel } from '../../../../application/stores/workspace.store';
 import { TranslatePipe } from '../../../../infrastructure/i18n/json-translation.gateway';
 import { CancellableActionComponent } from '../../../common/cancellable-action/cancellable-action.component';
+import { HoldConfirmDirective } from '../../../common/hold-confirm/hold-confirm.directive';
 import { InViewDirective } from '../../../common/in-view/in-view.directive';
 import { ProgressRingComponent } from '../../../common/progress-ring/progress-ring.component';
 import { RiskBadgeComponent } from '../../../common/risk-badge/risk-badge.component';
@@ -41,6 +42,7 @@ const FLIP_MS = 600;
     StatusDotComponent,
     RiskBadgeComponent,
     CancellableActionComponent,
+    HoldConfirmDirective,
     ProgressRingComponent,
     SeatSyncButtonComponent,
     TranslatePipe,

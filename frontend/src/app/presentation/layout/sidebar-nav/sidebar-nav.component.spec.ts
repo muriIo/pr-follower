@@ -8,6 +8,7 @@ import {
 } from '../../../domain/gateways/workspace.gateways';
 import { buildAuthenticatedUser } from '../../../domain/models/workspace.models';
 import { AuthStore } from '../../../application/stores/auth.store';
+import { pressAndHold, quickPress } from '../../../testing/press-and-hold';
 import { SidebarNavComponent } from './sidebar-nav.component';
 
 describe('SidebarNavComponent', () => {
@@ -97,7 +98,9 @@ describe('SidebarNavComponent', () => {
 
     const logoutBtn = el.querySelector('#pf-logout-btn') as HTMLButtonElement;
     expect(logoutBtn).toBeTruthy();
-    logoutBtn.click();
+    quickPress(logoutBtn);
+    expect(logoutSpy).not.toHaveBeenCalled();
+    pressAndHold(logoutBtn);
     expect(logoutSpy).toHaveBeenCalled();
   });
 });

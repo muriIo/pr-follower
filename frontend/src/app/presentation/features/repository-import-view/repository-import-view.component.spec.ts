@@ -7,6 +7,7 @@ import {
 } from '../../../domain/gateways/workspace.gateways';
 import { ImportableRepository } from '../../../domain/models/repository-import.models';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
+import { pressAndHold, quickPress } from '../../../testing/press-and-hold';
 import { RepositoryImportViewComponent } from './repository-import-view.component';
 
 const repo = (githubRepoId: number, fullName: string, extra: Partial<ImportableRepository> = {}): ImportableRepository => ({
@@ -73,7 +74,9 @@ describe('RepositoryImportViewComponent', () => {
     expect(rows.map((r) => r.querySelector('.pf-import-name')?.textContent?.trim())).toEqual(['acme/api', 'acme/web']);
     expect(rows[1].querySelector('.pf-import-private')).toBeTruthy();
 
-    (rows[1].querySelector('button') as HTMLButtonElement).click();
+    quickPress(rows[1].querySelector('button')!);
+    expect(gateway.importRepository).not.toHaveBeenCalled();
+    pressAndHold(rows[1].querySelector('button')!);
     await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
     expect(gateway.importRepository).toHaveBeenCalledWith(20, 900);
@@ -104,7 +107,7 @@ describe('RepositoryImportViewComponent', () => {
     fixture.detectChanges();
 
     const web = () => Array.from(el.querySelectorAll('.pf-import-row')).find((r) => r.textContent?.includes('acme/web'))!;
-    (web().querySelector('button') as HTMLButtonElement).click();
+    pressAndHold(web().querySelector('button')!);
     fixture.detectChanges();
 
     const busy = web().querySelector('button') as HTMLButtonElement;
@@ -122,7 +125,7 @@ describe('RepositoryImportViewComponent', () => {
   });
 
   it('shows that an unfollow is under way too', async () => {
-    const { fixture, el } = await render({ unfollowRepository: vi.fn(() => new Promise<void>(() => undefined)) });
+    const { fixture, el, gateway } = await render({ unfollowRepository: vi.fn(() => new Promise<void>(() => undefined)) });
     const select = el.querySelector('#pf-import-account') as HTMLSelectElement;
     select.value = '20';
     select.dispatchEvent(new Event('change'));
@@ -130,7 +133,18 @@ describe('RepositoryImportViewComponent', () => {
     fixture.detectChanges();
 
     const api = Array.from(el.querySelectorAll('.pf-import-row')).find((r) => r.textContent?.includes('acme/api'))!;
-    (api.querySelector('button') as HTMLButtonElement).click();
+    const button = api.querySelector('button')!;
+    quickPress(button);
+    expect(gateway.unfollowRepository).not.toHaveBeenCalled();
+
+    // While held, the button names what it is about to do, not the current state.
+    button.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
+    fixture.detectChanges();
+    expect(button.getAttribute('data-hold-tone')).toBe('danger');
+    expect(button.textContent?.trim()).toBe('import.unfollow');
+    button.dispatchEvent(new PointerEvent('pointerleave'));
+
+    pressAndHold(button);
     fixture.detectChanges();
     expect(api.querySelector('button')!.textContent).toContain('import.unfollowPending');
   });

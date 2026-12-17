@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { ActionViewModel } from '../../../../application/use-cases/action-cancellation.manager';
 import { TranslatePipe } from '../../../../infrastructure/i18n/json-translation.gateway';
+import { HoldConfirmDirective } from '../../../common/hold-confirm/hold-confirm.directive';
 
 export interface SafeBatchSummaryViewModel {
   readonly has: boolean;
@@ -17,7 +18,7 @@ export interface SafeBatchSummaryViewModel {
 @Component({
   selector: 'app-batch-merge-bar',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, HoldConfirmDirective],
   templateUrl: './batch-merge-bar.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

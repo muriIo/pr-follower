@@ -67,16 +67,20 @@
               type="button"
               class="pf-btn pf-import-action"
               [class.pf-btn-primary]="!repo.followed"
+              [attr.title]="repo.followed ? ('import.unfollow' | t) : null"
               [class.pf-btn-busy]="importStore.isPending(repo.githubRepoId)"
               [disabled]="importStore.isPending(repo.githubRepoId)"
               [attr.aria-busy]="importStore.isPending(repo.githubRepoId) ? 'true' : null"
-              (click)="importStore.toggleFollow(repo)"
+              #hold="appHoldConfirm"
+              [appHoldConfirm]="repo.followed ? 'danger' : 'follow'"
+              [holdTarget]="repo.followed"
+              (holdConfirmed)="importStore.toggleFollow(repo)"
             >
               @if (importStore.isPending(repo.githubRepoId)) {
                 <span class="pf-spin" aria-hidden="true"></span>
                 {{ (repo.followed ? 'import.unfollowPending' : 'import.followPending') | t }}
               } @else {
-                {{ (repo.followed ? 'import.following' : 'import.follow') | t }}
+                {{ (!repo.followed ? 'import.follow' : hold.holding() ? 'import.unfollow' : 'import.following') | t }}
               }
             </button>
           </li>

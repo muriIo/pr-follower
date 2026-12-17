@@ -104,7 +104,8 @@
         id="pf-logout-btn"
         class="pf-logout-btn"
         [title]="'auth.logoutTitle' | t"
-        (click)="authStore.logout()"
+        appHoldConfirm="danger"
+        (holdConfirmed)="authStore.logout()"
       >
         {{ 'auth.logout' | t }}
       </button>

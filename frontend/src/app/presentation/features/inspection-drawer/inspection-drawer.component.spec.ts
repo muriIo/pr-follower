@@ -8,6 +8,7 @@ import {
   TRANSLATION_GATEWAY,
 } from '../../../domain/gateways/workspace.gateways';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
+import { pressAndHold, quickPress } from '../../../testing/press-and-hold';
 import { InspectionDrawerComponent } from './inspection-drawer.component';
 import { loadWorkspaceFixture, OFF_BRIEF_GATEWAY } from '../../../testing/workspace-fixtures';
 // @ts-expect-error: the Angular builder reads the file as text; TypeScript has no type for it.
@@ -139,6 +140,43 @@ describe('InspectionDrawerComponent', () => {
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     expect(store.drawerWidth()).toBe(560);
+  });
+
+  it('approves and merges only after a hold, each in its own colour', () => {
+    TestBed.configureTestingModule({
+      imports: [InspectionDrawerComponent],
+      providers: [
+        { provide: BRIEF_GATEWAY, useValue: OFF_BRIEF_GATEWAY },
+        WorkspaceStore,
+        { provide: BOT_FINDINGS_GATEWAY, useValue: { fetchBotFindings: async () => ({ enabled: false, findings: [], threadsTotal: 0, truncated: false }) } },
+        { provide: PULL_REQUEST_GATEWAY, useValue: { fetchWorkspace: async () => null } },
+        { provide: LIVE_EVENT_GATEWAY, useValue: { connect: () => () => undefined } },
+        { provide: TRANSLATION_GATEWAY, useValue: { loadDictionary: async () => ({}) } },
+      ],
+    });
+    const store = TestBed.inject(WorkspaceStore);
+    loadWorkspaceFixture(store);
+    store.openPr(142);
+    const fixture = TestBed.createComponent(InspectionDrawerComponent);
+    fixture.componentRef.setInput('drawer', store.drawer()!);
+    const approve = vi.spyOn(store, 'approvePr').mockResolvedValue(undefined);
+    const merge = vi.spyOn(store, 'mergePr').mockResolvedValue(undefined);
+    fixture.componentRef.setInput('drawer', { ...store.drawer()!, showIdle: true, showApprove: true, approveDis: 'false', mergeDis: 'false' });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const approveBtn = el.querySelector('.pf-drawer-foot [data-hold-tone="approve"]') as HTMLButtonElement;
+    const mergeBtn = el.querySelector('.pf-drawer-foot [data-hold-tone="merge"]') as HTMLButtonElement;
+    quickPress(approveBtn);
+    quickPress(mergeBtn);
+    expect(approve).not.toHaveBeenCalled();
+    expect(merge).not.toHaveBeenCalled();
+
+    pressAndHold(approveBtn);
+    expect(approve).toHaveBeenCalledWith(store.drawer()!.id);
+    expect(merge).not.toHaveBeenCalled();
+    pressAndHold(mergeBtn);
+    expect(merge).toHaveBeenCalledWith(store.drawer()!.id);
   });
 
   it('leaves no gap where a section has nothing to show', async () => {

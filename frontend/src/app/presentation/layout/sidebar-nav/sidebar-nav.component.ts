@@ -4,13 +4,14 @@ import { LocaleStore } from '../../../application/stores/locale.store';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 import { APP_VERSION, versionLabel } from '../../../infrastructure/build/app-version';
 import { TranslatePipe } from '../../../infrastructure/i18n/json-translation.gateway';
+import { HoldConfirmDirective } from '../../common/hold-confirm/hold-confirm.directive';
 import { StatusDotComponent } from '../../common/status-dot/status-dot.component';
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 
 @Component({
   selector: 'app-sidebar-nav',
   standalone: true,
-  imports: [StatusDotComponent, NotificationBellComponent, TranslatePipe],
+  imports: [StatusDotComponent, HoldConfirmDirective, NotificationBellComponent, TranslatePipe],
   templateUrl: './sidebar-nav.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -114,7 +114,8 @@
             class="pf-btn pf-btn-primary"
             [attr.aria-disabled]="drawer().approveDis === 'true' ? 'true' : null"
             [attr.title]="drawer().approveTip || null"
-            (click)="drawer().approveDis !== 'true' && store.approvePr(drawer().id)"
+            appHoldConfirm="approve" [holdTarget]="drawer().id"
+            (holdConfirmed)="drawer().approveDis !== 'true' && store.approvePr(drawer().id)"
           >
             {{ 'drawer.approve' | t }}
           </button>
@@ -127,7 +128,8 @@
           [class]="'pf-btn ' + drawer().mergeCls"
           [attr.aria-disabled]="drawer().mergeDis"
           [attr.title]="drawer().mergeDis === 'true' ? drawer().mergeTip : null"
-          (click)="drawer().mergeDis !== 'true' && store.mergePr(drawer().id)"
+          appHoldConfirm="merge" [holdMs]="1200" [holdTarget]="drawer().id"
+          (holdConfirmed)="drawer().mergeDis !== 'true' && store.mergePr(drawer().id)"
         >
           {{ 'drawer.mergeSquash' | t }}
         </button>
