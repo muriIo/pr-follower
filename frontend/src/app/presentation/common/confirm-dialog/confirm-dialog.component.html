@@ -1,0 +1,27 @@
+<dialog
+  #dialog
+  class="pf-confirm"
+  aria-labelledby="pf-confirm-title"
+  aria-describedby="pf-confirm-body"
+  [attr.data-confirm-tone]="request()?.tone ?? null"
+  (cancel)="$event.preventDefault(); store.answer(false)"
+  (click)="onDialogClick($event)"
+>
+  @if (request(); as r) {
+    <div class="pf-confirm-box">
+      <h2 id="pf-confirm-title" class="pf-confirm-title">{{ r.title }}</h2>
+      <p id="pf-confirm-body" class="pf-confirm-body">{{ r.body }}</p>
+      @if (r.items?.length) {
+        <ul class="pf-confirm-items" tabindex="0">
+          @for (item of r.items; track $index) {
+            <li class="pf-mono">{{ item }}</li>
+          }
+        </ul>
+      }
+      <div class="pf-confirm-actions">
+        <button #cancel type="button" class="pf-btn" data-cancel (click)="store.answer(false)">{{ 'confirm.cancel' | t }}</button>
+        <button type="button" class="pf-btn pf-confirm-go" data-confirm (click)="store.answer(true)">{{ r.confirm }}</button>
+      </div>
+    </div>
+  }
+</dialog>

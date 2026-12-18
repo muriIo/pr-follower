@@ -55,16 +55,22 @@ describe('HoldConfirmDirective', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it('confirms once, only after the whole hold', () => {
+  it('confirms once, when let go after the whole hold (WCAG 2.5.2: never on the down-event)', () => {
     pointer('pointerdown');
     wait(999);
     expect(button.classList).toContain('is-holding');
-    expect(host.confirmed).not.toHaveBeenCalled();
+    expect(button.classList).not.toContain('is-ready');
     wait(1);
-    expect(host.confirmed).toHaveBeenCalledTimes(1);
-    expect(button.classList).not.toContain('is-holding');
+    expect(button.classList).toContain('is-ready');
+    expect(button.getAttribute('data-hold-hint')).toBe('hold.release');
+    wait(5000);
+    expect(host.confirmed).not.toHaveBeenCalled();
 
     pointer('pointerup');
+    fixture.detectChanges();
+    expect(host.confirmed).toHaveBeenCalledTimes(1);
+    expect(button.classList).not.toContain('is-holding');
+    expect(button.classList).not.toContain('is-ready');
     button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
     wait(5000);
     expect(host.confirmed).toHaveBeenCalledTimes(1);
@@ -89,12 +95,13 @@ describe('HoldConfirmDirective', () => {
     expect(host.confirmed).not.toHaveBeenCalled();
   });
 
-  it.each(['pointerleave', 'pointercancel', 'blur'])('cancels on %s', (type) => {
+  it.each(['pointerleave', 'pointercancel', 'blur'])('cancels on %s, even once full', (type) => {
     pointer('pointerdown');
-    wait(500);
+    wait(1500);
     if (type === 'blur') button.dispatchEvent(new FocusEvent('blur'));
     else pointer(type);
     wait(5000);
+    pointer('pointerup');
     expect(host.confirmed).not.toHaveBeenCalled();
     expect(button.classList).not.toContain('is-holding');
   });
@@ -110,10 +117,12 @@ describe('HoldConfirmDirective', () => {
     wait(600);
     key('keydown', { key: k, repeat: true });
     wait(400);
-    expect(host.confirmed).toHaveBeenCalledTimes(1);
     key('keydown', { key: k, repeat: true });
     wait(5000);
+    expect(host.confirmed).not.toHaveBeenCalled();
     expect(key('keyup', { key: k }).defaultPrevented).toBe(true);
+    expect(host.confirmed).toHaveBeenCalledTimes(1);
+    key('keyup', { key: k });
     expect(host.confirmed).toHaveBeenCalledTimes(1);
   });
 
@@ -127,8 +136,9 @@ describe('HoldConfirmDirective', () => {
 
   it('Escape cancels the hold and nothing else', () => {
     pointer('pointerdown');
+    wait(1500);
     key('keydown', { key: 'Escape' });
-    wait(5000);
+    pointer('pointerup');
     expect(host.confirmed).not.toHaveBeenCalled();
     expect(host.escaped).not.toHaveBeenCalled();
 
@@ -157,6 +167,7 @@ describe('HoldConfirmDirective', () => {
     host.target.set(2);
     fixture.detectChanges();
     wait(5000);
+    pointer('pointerup');
     expect(host.confirmed).not.toHaveBeenCalled();
   });
 
@@ -166,8 +177,10 @@ describe('HoldConfirmDirective', () => {
     host.off.set('true');
     fixture.detectChanges();
     wait(5000);
+    pointer('pointerup');
     pointer('pointerdown');
     wait(5000);
+    pointer('pointerup');
     button.click();
     button.click();
     expect(host.confirmed).not.toHaveBeenCalled();
@@ -175,8 +188,10 @@ describe('HoldConfirmDirective', () => {
 
   it('a button that goes away takes its hold with it', () => {
     pointer('pointerdown');
+    wait(1500);
     host.shown.set(false);
     fixture.detectChanges();
+    pointer('pointerup');
     wait(5000);
     expect(host.confirmed).not.toHaveBeenCalled();
   });

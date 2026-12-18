@@ -100,6 +100,9 @@ describe('WorkspaceShellComponent', () => {
 
     expect(el.querySelector('app-login-view')).toBeNull();
     expect(el.querySelector('app-sidebar-nav')).toBeTruthy();
+    // One confirmation dialog, outside .pf-app, whose Escape handler would also close the drawer.
+    expect(el.querySelectorAll('app-confirm-dialog').length).toBe(1);
+    expect(el.querySelector('.pf-app app-confirm-dialog')).toBeNull();
     expect(el.querySelector('app-seats-view')).toBeTruthy();
     expect(el.querySelector('app-inspection-drawer')).toBeNull();
 

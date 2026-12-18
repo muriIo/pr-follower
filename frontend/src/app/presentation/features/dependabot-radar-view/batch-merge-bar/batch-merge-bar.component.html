@@ -6,14 +6,7 @@
     @if (batchAction().idle) {
       <div class="pf-actions">
         @if (summary().canApprove) {
-          <button
-            type="button"
-            class="pf-btn pf-btn-primary"
-            appHoldConfirm="approve"
-            [holdMs]="1200"
-            [holdTarget]="summary().approveLabel"
-            (holdConfirmed)="batchApprove.emit()"
-          >
+          <button type="button" class="pf-btn pf-btn-primary" (click)="batchApprove.emit()">
             {{ summary().approveLabel }}
           </button>
         }
@@ -22,10 +15,7 @@
           [class]="'pf-btn ' + summary().mergeCls"
           [attr.aria-disabled]="summary().mergeDis"
           [attr.title]="summary().mergeTip || null"
-          appHoldConfirm="merge"
-          [holdMs]="1500"
-          [holdTarget]="summary().mergeLabel"
-          (holdConfirmed)="summary().mergeDis !== 'true' && batchMerge.emit()"
+          (click)="summary().mergeDis !== 'true' && batchMerge.emit()"
         >
           {{ summary().mergeLabel }}
         </button>

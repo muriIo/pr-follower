@@ -7,7 +7,8 @@ import {
 } from '../../../domain/gateways/workspace.gateways';
 import { ImportableRepository } from '../../../domain/models/repository-import.models';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
-import { pressAndHold, quickPress } from '../../../testing/press-and-hold';
+import { LocaleStore } from '../../../application/stores/locale.store';
+import { ConfirmDialogStore } from '../../../application/stores/confirm-dialog.store';
 import { RepositoryImportViewComponent } from './repository-import-view.component';
 
 const repo = (githubRepoId: number, fullName: string, extra: Partial<ImportableRepository> = {}): ImportableRepository => ({
@@ -74,9 +75,8 @@ describe('RepositoryImportViewComponent', () => {
     expect(rows.map((r) => r.querySelector('.pf-import-name')?.textContent?.trim())).toEqual(['acme/api', 'acme/web']);
     expect(rows[1].querySelector('.pf-import-private')).toBeTruthy();
 
-    quickPress(rows[1].querySelector('button')!);
-    expect(gateway.importRepository).not.toHaveBeenCalled();
-    pressAndHold(rows[1].querySelector('button')!);
+    // Following is easy to undo: one click, no question.
+    (rows[1].querySelector('button') as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
     expect(gateway.importRepository).toHaveBeenCalledWith(20, 900);
@@ -107,7 +107,7 @@ describe('RepositoryImportViewComponent', () => {
     fixture.detectChanges();
 
     const web = () => Array.from(el.querySelectorAll('.pf-import-row')).find((r) => r.textContent?.includes('acme/web'))!;
-    pressAndHold(web().querySelector('button')!);
+    (web().querySelector('button') as HTMLButtonElement).click();
     fixture.detectChanges();
 
     const busy = web().querySelector('button') as HTMLButtonElement;
@@ -133,18 +133,18 @@ describe('RepositoryImportViewComponent', () => {
     fixture.detectChanges();
 
     const api = Array.from(el.querySelectorAll('.pf-import-row')).find((r) => r.textContent?.includes('acme/api'))!;
+    // Unfollowing takes the repository out of every view: it asks first, naming the repository.
+    const ask = vi.spyOn(TestBed.inject(ConfirmDialogStore), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const translate = vi.spyOn(TestBed.inject(LocaleStore), 'translate');
     const button = api.querySelector('button')!;
-    quickPress(button);
+    expect(button.getAttribute('title')).toBe('import.unfollow');
+    button.click();
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(ask.mock.calls[0][0]).toMatchObject({ tone: 'danger' });
+    expect(translate).toHaveBeenCalledWith('confirm.unfollow.title', { repo: 'acme/api' });
     expect(gateway.unfollowRepository).not.toHaveBeenCalled();
-
-    // While held, the button names what it is about to do, not the current state.
-    button.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
-    fixture.detectChanges();
-    expect(button.getAttribute('data-hold-tone')).toBe('danger');
-    expect(button.textContent?.trim()).toBe('import.unfollow');
-    button.dispatchEvent(new PointerEvent('pointerleave'));
-
-    pressAndHold(button);
+    button.click();
+    await vi.waitFor(() => expect(gateway.unfollowRepository).toHaveBeenCalledWith(5));
     fixture.detectChanges();
     expect(api.querySelector('button')!.textContent).toContain('import.unfollowPending');
   });

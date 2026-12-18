@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ActionViewModel } from '../../../../application/use-cases/action-cancellation.manager';
 import { TRANSLATION_GATEWAY } from '../../../../domain/gateways/workspace.gateways';
-import { pressAndHold, quickPress } from '../../../../testing/press-and-hold';
 import { BatchMergeBarComponent, SafeBatchSummaryViewModel } from './batch-merge-bar.component';
 
 describe('BatchMergeBarComponent', () => {
@@ -45,13 +44,9 @@ describe('BatchMergeBarComponent', () => {
     expect(el.textContent).toContain('🟢 4 PRs de Baixo Risco');
 
     const btns = el.querySelectorAll('.pf-actions button') as NodeListOf<HTMLButtonElement>;
-    quickPress(btns[0]);
-    quickPress(btns[1]);
-    expect(approveSpy).not.toHaveBeenCalled();
-    expect(mergeSpy).not.toHaveBeenCalled();
-
-    pressAndHold(btns[0]);
-    pressAndHold(btns[1]);
+    // A plain click: the radar view asks before the batch runs.
+    btns[0].click();
+    btns[1].click();
     expect(approveSpy).toHaveBeenCalledTimes(1);
     expect(mergeSpy).toHaveBeenCalledTimes(1);
   });

@@ -622,25 +622,44 @@ app-readiness-face { display: flex; flex-direction: column; gap: var(--space-3);
   .pf-ready-copy-icon.is-copied path { animation: none; stroke-dashoffset: 0; }
 }
 
-/* Press and hold to confirm (appHoldConfirm). The button carries the colour of its action: a line along its
-   edge at rest, then the whole button while held, filling up until the action is confirmed.
-   --hold is the bright tone; --hold-fill the darker one that keeps white text readable. */
-.pf-hold { --hold: var(--focus); --hold-fill: #2563EB; position: relative; isolation: isolate; overflow: hidden; box-shadow: inset 0 -2px 0 var(--hold); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.pf-hold[data-hold-tone="approve"], .pf-hold[data-hold-tone="follow"] { --hold: var(--emerald); --hold-fill: #047857; }
+/* Press and hold to confirm (appHoldConfirm): approve and merge on one PR. The button carries the colour of its
+   action: a line along its edge at rest, then the whole button fills while held; full, it says "Solte" and the
+   action runs on release. --hold is the bright tone; --hold-fill the darker one that keeps white text readable. */
+.pf-hold { --hold: var(--emerald); --hold-fill: #047857; position: relative; isolation: isolate; overflow: hidden; box-shadow: inset 0 -2px 0 var(--hold); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pf-hold[data-hold-tone="merge"] { --hold: #A78BFA; --hold-fill: #7C3AED; }
-.pf-hold[data-hold-tone="danger"] { --hold: var(--rose); --hold-fill: #BE123C; }
 .pf-hold::before { content: ""; position: absolute; inset: -1px; z-index: -1; background: var(--hold-fill); transform: scaleX(0); transform-origin: left; transition: transform .2s ease-out; }
 .pf-hold::after { content: attr(data-hold-hint); position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: var(--hold-fill); opacity: 0; transition: opacity .12s; pointer-events: none; }
 .pf-hold[data-hold-hint]::after { opacity: 1; }
-.pf-hold[data-hold-hint] { animation: pf-hold-nudge .28s ease-out; }
+.pf-hold[data-hold-hint]:not(.is-ready) { animation: pf-hold-nudge .28s ease-out; }
 .pf-hold.is-holding, .pf-hold.is-holding:hover { color: #fff; border-color: var(--hold); background: color-mix(in srgb, var(--hold) 24%, var(--surface)); }
 .pf-hold.is-holding::before { transform: scaleX(1); transition: transform var(--hold-ms, 900ms) linear; }
+.pf-hold.is-ready { box-shadow: 0 0 0 3px color-mix(in srgb, var(--hold) 35%, transparent); }
 .pf-hold:disabled, .pf-hold[aria-disabled="true"] { box-shadow: none; }
 .pf-hold:disabled::before, .pf-hold[aria-disabled="true"]::before, .pf-hold:disabled::after, .pf-hold[aria-disabled="true"]::after { content: none; }
-.pf-logout-btn.pf-hold { min-width: 56px; justify-content: center; }
 @keyframes pf-hold-nudge { 25% { transform: translateX(-3px); } 60% { transform: translateX(2px); } }
 @media (prefers-reduced-motion: reduce) {
-  .pf-hold[data-hold-hint] { animation: none; }
+  .pf-hold[data-hold-hint]:not(.is-ready) { animation: none; }
   .pf-hold::before { transform: none; opacity: 0; transition: opacity .2s; }
   .pf-hold.is-holding::before { transform: none; opacity: 1; transition: opacity var(--hold-ms, 900ms) linear; }
 }
+
+/* Confirmation dialog (ConfirmDialogStore): sync all, the radar batch, unfollow, sign out. A band of the action's
+   colour on top and the action button in it; "Cancelar" has the focus. */
+.pf-confirm { --tone: var(--focus); --tone-fill: #2563EB; width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--border); border-top: 3px solid var(--tone); border-radius: 10px; background: var(--elevated); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.5; box-shadow: 0 24px 64px rgba(0, 0, 0, .55); }
+.pf-confirm[data-confirm-tone="approve"] { --tone: var(--emerald); --tone-fill: #047857; }
+.pf-confirm[data-confirm-tone="merge"] { --tone: #A78BFA; --tone-fill: #7C3AED; }
+.pf-confirm[data-confirm-tone="danger"] { --tone: var(--rose); --tone-fill: #BE123C; }
+.pf-confirm::backdrop { background: rgba(5, 6, 9, .66); }
+.pf-confirm[open] { animation: pf-confirm-in .14s ease-out; }
+.pf-confirm-box { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
+.pf-confirm-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+.pf-confirm-body { color: var(--text-2); }
+.pf-confirm-items { margin: 0; padding: var(--space-2) var(--space-3); list-style: none; max-height: 240px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; border: 1px solid var(--border); border-radius: 6px; background: var(--canvas); display: flex; flex-direction: column; gap: var(--space-1); }
+/* Each PR on one line, in full: a long title scrolls sideways instead of being cut. */
+.pf-confirm-items li { width: max-content; min-width: 100%; white-space: nowrap; color: var(--text-2); }
+.pf-confirm-items:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pf-confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+.pf-confirm-go { color: #fff; background: var(--tone-fill); border-color: var(--tone-fill); }
+.pf-confirm-go:hover { background: color-mix(in srgb, var(--tone-fill) 85%, #fff); }
+@keyframes pf-confirm-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .pf-confirm[open] { animation: none; } }

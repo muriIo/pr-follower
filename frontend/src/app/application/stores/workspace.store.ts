@@ -1626,8 +1626,9 @@ export class WorkspaceStore {
       .join(' ');
   }
 
-  async runBatchApprove(): Promise<void> {
-    const list = this.safeBatchSummary().safePending;
+  /** `ids`: the PRs the user confirmed; any that left the batch since are skipped. */
+  async runBatchApprove(ids?: readonly number[]): Promise<void> {
+    const list = this.safeBatchSummary().safePending.filter((p) => !ids || ids.includes(p.id));
     if (list.length === 0) return;
     const total = list.length;
     this.lastBatchTotal = total;
@@ -1651,8 +1652,9 @@ export class WorkspaceStore {
     );
   }
 
-  async runBatchMerge(): Promise<void> {
-    const list = this.safeBatchSummary().safeApproved;
+  /** `ids`: the PRs the user confirmed; any that left the batch since are skipped. */
+  async runBatchMerge(ids?: readonly number[]): Promise<void> {
+    const list = this.safeBatchSummary().safeApproved.filter((p) => !ids || ids.includes(p.id));
     if (list.length === 0) return;
     const total = list.length;
     this.lastBatchTotal = total;

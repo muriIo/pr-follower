@@ -2,7 +2,7 @@ import { DestroyRef, Directive, ElementRef, computed, effect, inject, input, out
 import { LocaleStore } from '../../../application/stores/locale.store';
 
 /** What the action means; each tone has its colour in styles.css (`[data-hold-tone]`). */
-export type HoldTone = 'approve' | 'merge' | 'sync' | 'follow' | 'danger';
+export type HoldTone = 'approve' | 'merge';
 
 /** How long "hold" stays on the button after a press that was too short. */
 const HINT_MS = 1400;
@@ -10,10 +10,12 @@ const HINT_MS = 1400;
 const ARMED_MS = 5000;
 
 /**
- * Press and hold to confirm: a sensitive button acts only after being held for `holdMs`, while it
- * fills with the colour of its action. Letting go, leaving the button, losing focus or Escape cancels,
- * and nothing was sent. Enter and Space hold too. Screen readers and switch devices click without
- * holding, so for them two activations in a row confirm.
+ * Press and hold to confirm, for the frequent one-PR actions that GitHub cannot undo (approve, merge);
+ * rarer or bulk actions ask in `ConfirmDialogStore` instead. The button fills with the colour of its
+ * action for `holdMs`, then says "Solte": the action runs when it is let go (WCAG 2.5.2, never on the
+ * down-event). Letting go early, leaving the button, losing focus or Escape cancels, and nothing was
+ * sent. Enter and Space hold too. Screen readers and switch devices click without holding, so for
+ * them two activations in a row confirm.
  *
  * Listen to `holdConfirmed` instead of `click`.
  */
@@ -24,6 +26,7 @@ const ARMED_MS = 5000;
   host: {
     class: 'pf-hold',
     '[class.is-holding]': 'holding()',
+    '[class.is-ready]': 'ready()',
     '[style.--hold-ms]': 'holdMs() + "ms"',
     '[attr.data-hold-tone]': 'appHoldConfirm()',
     '[attr.data-hold-hint]': 'hintText()',
@@ -53,9 +56,13 @@ export class HoldConfirmDirective {
   /** True while the button is being held. */
   readonly holding = this._holding.asReadonly();
 
+  private readonly _ready = signal(false);
+  /** True once held long enough: letting go now confirms. */
+  readonly ready = this._ready.asReadonly();
+
   private readonly hint = signal<'hold' | 'again' | null>(null);
   protected readonly hintText = computed(() => {
-    const hint = this.hint();
+    const hint = this.ready() ? 'release' : this.hint();
     return hint ? this.locale.translate(`hold.${hint}`) : null;
   });
   protected readonly description = computed(() => this.locale.translate('hold.description'));
@@ -112,23 +119,24 @@ export class HoldConfirmDirective {
 
   protected release(): void {
     if (!this.holding()) return;
+    const ready = this.ready();
     this.cancel();
-    if (!this.disabled()) this.showHint('hold', HINT_MS);
+    if (this.disabled()) return;
+    if (ready) this.holdConfirmed.emit();
+    else this.showHint('hold', HINT_MS);
   }
 
   protected cancel(): void {
     clearTimeout(this.holdTimer);
     this._holding.set(false);
+    this._ready.set(false);
   }
 
   private start(): void {
     if (this.disabled()) return;
     this.reset();
     this._holding.set(true);
-    this.holdTimer = setTimeout(() => {
-      this.cancel();
-      if (!this.disabled()) this.holdConfirmed.emit();
-    }, this.holdMs());
+    this.holdTimer = setTimeout(() => this._ready.set(true), this.holdMs());
   }
 
   private reset(): void {

@@ -6,6 +6,7 @@ import { WorkspaceStore } from '../../../application/stores/workspace.store';
 import { CodeownersInboxViewComponent } from '../../features/codeowners-inbox-view/codeowners-inbox-view.component';
 import { DependabotRadarViewComponent } from '../../features/dependabot-radar-view/dependabot-radar-view.component';
 import { LoadErrorComponent } from '../../common/load-error/load-error.component';
+import { ConfirmDialogComponent } from '../../common/confirm-dialog/confirm-dialog.component';
 import { NoticeBarComponent } from '../../common/notice-bar/notice-bar.component';
 import { InspectionDrawerComponent } from '../../features/inspection-drawer/inspection-drawer.component';
 import { TranslatePipe } from '../../../infrastructure/i18n/json-translation.gateway';
@@ -20,6 +21,7 @@ import { SidebarNavComponent } from '../sidebar-nav/sidebar-nav.component';
   selector: 'app-workspace-shell',
   standalone: true,
   imports: [
+    ConfirmDialogComponent,
     LoginViewComponent,
     SidebarNavComponent,
     SeatsViewComponent,

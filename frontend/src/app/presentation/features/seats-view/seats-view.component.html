@@ -5,7 +5,7 @@
       mode="header"
       [cancelLabel]="'drawer.cancel' | t"
     >
-      <button type="button" class="pf-btn" appHoldConfirm="sync" (holdConfirmed)="store.runSync()">
+      <button type="button" class="pf-btn" (click)="confirmSync()">
         {{ 'seats.sync' | t }}
       </button>
     </app-cancellable-action>
