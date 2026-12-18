@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, i
 import { DrawerViewModel, WorkspaceStore } from '../../../application/stores/workspace.store';
 import { TranslatePipe } from '../../../infrastructure/i18n/json-translation.gateway';
 import { CancellableActionComponent } from '../../common/cancellable-action/cancellable-action.component';
+import { HoldConfirmDirective } from '../../common/hold-confirm/hold-confirm.directive';
 import { ChangedFilesComponent } from './changed-files/changed-files.component';
 import { RiskBadgeComponent } from '../../common/risk-badge/risk-badge.component';
 import { StatusDotComponent } from '../../common/status-dot/status-dot.component';
@@ -19,6 +20,7 @@ import { PrBriefComponent } from './pr-brief/pr-brief.component';
     StatusDotComponent,
     RiskBadgeComponent,
     CancellableActionComponent,
+    HoldConfirmDirective,
     ChangedFilesComponent,
     DependabotImpactComponent,
     ReviewListComponent,

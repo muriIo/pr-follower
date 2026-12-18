@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { AuthStore } from '../../../application/stores/auth.store';
+import { ConfirmDialogStore } from '../../../application/stores/confirm-dialog.store';
 import { LocaleStore } from '../../../application/stores/locale.store';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 import { APP_VERSION, versionLabel } from '../../../infrastructure/build/app-version';
@@ -18,6 +19,7 @@ export class SidebarNavComponent {
   readonly store = inject(WorkspaceStore);
   readonly authStore = inject(AuthStore);
   readonly localeStore = inject(LocaleStore);
+  private readonly confirm = inject(ConfirmDialogStore);
 
   readonly currentUser = this.authStore.user;
   /** The release this panel was built from, shown quietly beside the name. */
@@ -36,6 +38,16 @@ export class SidebarNavComponent {
     if (st === 'reconectando') return 'sse.reconnecting';
     return 'sse.disconnected';
   });
+
+  async confirmLogout(): Promise<void> {
+    const yes = await this.confirm.ask({
+      tone: 'danger',
+      title: this.localeStore.translate('confirm.logout.title'),
+      body: this.localeStore.translate('confirm.logout.body'),
+      confirm: this.localeStore.translate('confirm.logout.action'),
+    });
+    if (yes) await this.authStore.logout();
+  }
 
   toggleLocale(): void {
     const next = this.localeStore.locale() === 'pt-BR' ? 'en-US' : 'pt-BR';

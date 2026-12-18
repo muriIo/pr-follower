@@ -9,10 +9,11 @@ import {
 } from '../../../domain/gateways/workspace.gateways';
 import { SeatsViewComponent } from './seats-view.component';
 import { loadWorkspaceFixture, OFF_BRIEF_GATEWAY } from '../../../testing/workspace-fixtures';
+import { ConfirmDialogStore } from '../../../application/stores/confirm-dialog.store';
 import { WorkspaceStore } from '../../../application/stores/workspace.store';
 
 describe('SeatsViewComponent', () => {
-  it('renders seat filter pills, seat cards, and filters by turn', () => {
+  it('renders seat filter pills, seat cards, and filters by turn', async () => {
     TestBed.configureTestingModule({
       imports: [SeatsViewComponent],
       providers: [
@@ -57,6 +58,17 @@ describe('SeatsViewComponent', () => {
     filterBtns[1].click();
     fixture.detectChanges();
     expect(el.querySelectorAll('app-seat-card').length).toBe(2);
+
+    // Syncing every repository is long and spends GitHub's rate limit: it asks first, and runs only on yes.
+    const runSync = vi.spyOn(fixture.componentInstance.store, 'runSync').mockResolvedValue(undefined);
+    const ask = vi.spyOn(TestBed.inject(ConfirmDialogStore), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const sync = el.querySelector('app-page-header app-cancellable-action button') as HTMLButtonElement;
+    sync.click();
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(ask.mock.calls[0][0]).toMatchObject({ tone: 'sync', confirm: expect.any(String), title: expect.any(String) });
+    expect(runSync).not.toHaveBeenCalled();
+    sync.click();
+    await vi.waitFor(() => expect(runSync).toHaveBeenCalledTimes(1));
 
     // "+ Importar repositório" opens the Vercel-style import screen
     (el.querySelector('#pf-import-open') as HTMLButtonElement).click();

@@ -1025,6 +1025,21 @@ describe('WorkspaceStore acting on GitHub as the user', () => {
     expect(store.batchAction().dismissible).toBe(true);
   });
 
+  it('a confirmed batch acts only on the PRs the user saw, even if the batch changed meanwhile', async () => {
+    const dep = (id: number, number: number): PullRequestItem => ({ ...prOf(id, '@dependabot[bot]'), number, dep: true, verdict: 'baixo', ci: 'ok', pkg: 'vitest' });
+    const approvePullRequest = vi.fn(async (_prId: number) => undefined);
+    const mergePullRequest = vi.fn(async (_prId: number) => ({}));
+    const { store } = setup({ approvePullRequest, mergePullRequest });
+    store.prs.set([dep(11, 101), dep(12, 102), dep(13, 103)]);
+
+    await store.runBatchApprove([11, 99]); // 99 left the batch after the dialog opened
+    expect(approvePullRequest.mock.calls.map((c) => c[0])).toEqual([11]);
+
+    store.approvedMap.set({ 11: true, 12: true, 13: true });
+    await store.runBatchMerge([12, 13]);
+    expect(mergePullRequest.mock.calls.map((c) => c[0])).toEqual([12, 13]);
+  });
+
   it('says "merged" without a made-up commit when GitHub returned none', async () => {
     const { store, translate } = setup({});
     store.openPr(1);

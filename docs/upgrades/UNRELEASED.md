@@ -10,6 +10,8 @@ From **v0.5.0**. `/bump-version` replaces `vX.Y.Z` and `X.Y.Z` in this file with
 
 ## Behaviour changes
 
+- Approve and merge on a single PR now need a press and hold (about one second, then let go) instead of a click. The radar batch, "Sincronizar" (all repositories), unfollow and "Sair" now ask in a dialog first. Nothing to configure; tell your users, because a single click on approve or merge now only shows "Segure".
+
 ## Check that it worked
 
 ## Roll back

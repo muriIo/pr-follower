@@ -3,8 +3,8 @@
 <app-batch-merge-bar
   [summary]="store.safeBatchSummary()"
   [batchAction]="store.batchAction()"
-  (batchApprove)="store.runBatchApprove()"
-  (batchMerge)="store.runBatchMerge()"
+  (batchApprove)="confirmBatch('approve')"
+  (batchMerge)="confirmBatch('merge')"
 />
 
 @if (store.radarGroups().length === 0) {

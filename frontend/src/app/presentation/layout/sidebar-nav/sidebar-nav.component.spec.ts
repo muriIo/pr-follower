@@ -8,6 +8,7 @@ import {
 } from '../../../domain/gateways/workspace.gateways';
 import { buildAuthenticatedUser } from '../../../domain/models/workspace.models';
 import { AuthStore } from '../../../application/stores/auth.store';
+import { ConfirmDialogStore } from '../../../application/stores/confirm-dialog.store';
 import { SidebarNavComponent } from './sidebar-nav.component';
 
 describe('SidebarNavComponent', () => {
@@ -97,7 +98,12 @@ describe('SidebarNavComponent', () => {
 
     const logoutBtn = el.querySelector('#pf-logout-btn') as HTMLButtonElement;
     expect(logoutBtn).toBeTruthy();
+    const ask = vi.spyOn(TestBed.inject(ConfirmDialogStore), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     logoutBtn.click();
-    expect(logoutSpy).toHaveBeenCalled();
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(ask.mock.calls[0][0].tone).toBe('danger');
+    expect(logoutSpy).not.toHaveBeenCalled();
+    logoutBtn.click();
+    await vi.waitFor(() => expect(logoutSpy).toHaveBeenCalledTimes(1));
   });
 });

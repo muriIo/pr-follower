@@ -44,6 +44,7 @@ describe('BatchMergeBarComponent', () => {
     expect(el.textContent).toContain('🟢 4 PRs de Baixo Risco');
 
     const btns = el.querySelectorAll('.pf-actions button') as NodeListOf<HTMLButtonElement>;
+    // A plain click: the radar view asks before the batch runs.
     btns[0].click();
     btns[1].click();
     expect(approveSpy).toHaveBeenCalledTimes(1);
